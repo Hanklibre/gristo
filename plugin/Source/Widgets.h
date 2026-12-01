@@ -285,6 +285,28 @@ private:
     static constexpr float kMinSlot = 30.0f, kPlusSlot = 36.0f;
 };
 
+// Dice's alternatives: four takes to audition (1-4), how far they go from what you had
+// (Near .. Far), Keep and Back. Floats by the Dice that opened it.
+class VariationBar : public juce::Component
+{
+public:
+    VariationBar();
+    void setPicked(int index);
+    void setTitle(const juce::String& title);
+    float distance() const { return static_cast<float>(distance_.getValue()); }
+    void setDistance(float d) { distance_.setValue(d, juce::dontSendNotification); }
+    std::function<void(int index)> onPick;
+    std::function<void(float distance)> onDistance; // on letting go of the slider: new takes
+    std::function<void()> onMore, onKeep, onBack;
+    void paint(juce::Graphics&) override;
+    void resized() override;
+
+private:
+    juce::String title_;
+    juce::TextButton takes_[4], more_ { "New" }, keep_ { "Use" }, back_ { "Back" };
+    juce::Slider distance_;
+};
+
 // A small padlock (closed: locked).
 void drawPadlock(juce::Graphics& g, juce::Rectangle<float> area, bool closed, juce::Colour colour);
 

@@ -1709,6 +1709,10 @@ void GristoView::setupChordPage()
     setHelp(chordPush_.box, "Push", "Held: when the chords change. On the 1, or early (pushed, anticipating the bar: a 16th, an 8th, a beat ahead) or late (laid back: a 16th, an 8th or a beat behind).");
     setupChoice(chordRestrike_, p::chordRestrike, "Strike");
     setupChoice(chordReset_, p::chordReset, "Reset");
+    setupChoice(chordStabMute_, p::chordStabMute, "Stab triggers");
+    chordStabMute_.label.setVisible(false);
+    setHelp(chordStabMute_.box, "Stab triggers: pre or post mute/solo",
+            "Pre: stabs play on their drums as written, even while those drums are muted or another part is soloed. Post: a muted or un-soloed drum stops triggering stabs.");
     chordReset_.label.setVisible(false);
     setHelp(chordReset_.box, "Back to the 1", "How the progression finds its way back to the first beat of a bar, like a reset into a sequencer. "
                                               "Hold to the bar: the last chord rings on to the next bar line, so the loop is whole bars. "
@@ -1901,7 +1905,7 @@ std::vector<juce::Component*> GristoView::chordPageComponents()
                                          &wanderBar_, &chordGate_.slider, &chordGate_.label,
                                          &chordStrum_.slider, &chordStrum_.label, &chordChance_.slider, &chordChance_.label, &chordStabChance_.slider, &chordStabChance_.label,
                                          &chordPush_.box, &chordRestrike_.box, &chordStabEvery_.box, &chordVoicing_.box,
-                                         &chordStrumDir_.box, &addChord_, &chordReset_.box };
+                                         &chordStrumDir_.box, &addChord_, &chordReset_.box, &chordStabMute_.box };
     for (auto& t : chordStabs_)
         list.push_back(&t.button);
     return list;
@@ -2036,6 +2040,7 @@ void GristoView::updateChordPageLayout(const gristo::ChordParams& c)
     show(chordPush_.box, held);
     show(chordRestrike_.box, held);
     show(chordStabEvery_.box, stabs);
+    show(chordStabMute_.box, stabs);
     for (Knob* k : { &chordStabChance_, &chordGate_ })
     {
         show(k->slider, stabs);
@@ -2447,7 +2452,7 @@ std::vector<juce::Component*> GristoView::soundPageComponents()
 std::vector<juce::Component*> GristoView::arpPageComponents()
 {
     std::vector<juce::Component*> list { &arpOn_.button, &arpLatch_.button, &arpMode_.box, &arpReset_.box, &arpOrder_.box,
-                                         &arpDivide_.box, &arpDivide_.label,
+                                         &arpDivide_.box, &arpDivide_.label, &arpTrigMute_.box,
                                          &arpOrder_.label, &arpScale_.box, &arpScale_.label, &arpNew_, &arpRootLabel_,
                                          arpChannel_.get(), arpRoot_.get(), arpVelocity_.get(), &arpView_,
                                          &arpShiftLabel_, arpShift_.get(), &arpOutLabel_ };
@@ -2567,6 +2572,20 @@ void GristoView::setupPerformance()
     diceAllButton_.onClick = [this] { processor_.mutate(processor_.mutateAmount.load()); };
     for (auto* b : { &undoButton_, &redoButton_, &diceAllButton_ })
         addAndMakeVisible(*b);
+    addChildComponent(variationBar_);
+    variationBar_.onPick = [this](int k) { processor_.pickVariation(k); };
+    variationBar_.onDistance = [this](float d) {
+        processor_.regenerateVariations(d);
+        variationBar_.setPicked(0);
+    };
+    variationBar_.onMore = [this] {
+        processor_.startVariations(processor_.variationSection(), variationBar_.distance());
+        variationBar_.setPicked(0);
+    };
+    variationBar_.onKeep = [this] { closeVariations(true); };
+    variationBar_.onBack = [this] { closeVariations(false); };
+    setHelp(variationBar_, "Takes", "Four takes on this section: click 1-4 to hear each (it keeps playing). Near..Far: how far they go from what you had "
+                                    "(let go to roll new ones). New: four more. Use keeps the one you hear; Back restores what you had.");
     setHelp(undoButton_, "Undo", "Steps back through your edits, preset loads, scene recalls and dice rolls.");
     setHelp(redoButton_, "Redo", "Steps forward again.");
     setHelp(diceAllButton_, "Mutate", "Nudges everything that isn't set to Keep, by the amount under the big knobs: a variation, or at 100 % all new. Undo goes back.");
@@ -2577,9 +2596,10 @@ void GristoView::setupPerformance()
     {
         auto& dice = diceButtons_[section];
         dice.setButtonText("Dice");
-        dice.onClick = [this, section] { processor_.dice(section); };
+        dice.onClick = [this, section] { openVariations(section); };
         addAndMakeVisible(dice);
-        setHelp(dice, "Dice", juce::String("Rolls new values for ") + sectionNames[section] + ". Undo brings the old ones back.");
+        setHelp(dice, "Dice", juce::String("Rolls new values for ") + sectionNames[section]
+                                  + ", and offers four takes (1-4) to compare while it plays, from Near to Far. Use keeps the one you hear; Back restores what you had.");
         auto& keep = keepButtons_[section];
         keep.setButtonText("Keep");
         keep.setClickingTogglesState(true);
@@ -3043,8 +3063,36 @@ void GristoView::updateToneLabels(int synth)
     row.algo.label.setAlpha(fm ? 1.0f : 0.35f);
 }
 
+void GristoView::openVariations(int section)
+{
+    static const char* const titles[GristoProcessor::NumSections] = { "Pattern", "Groove", "Kit", "Arp 1", "Arp 2", "Arp 3",
+                                                                      "Chords", "Sound", "Sound", "Sound", "Sound" };
+    processor_.startVariations(section, variationBar_.distance());
+    variationBar_.setTitle(juce::String("TAKES  ") + titles[section]);
+    variationBar_.setPicked(0);
+    // By the Dice that opened it: below, or above near the bottom; always on screen.
+    const auto dice = diceButtons_[section].getBounds();
+    const int w = 470, h = 38;
+    const int x = juce::jlimit(8, getWidth() - w - 8, dice.getX() - 8);
+    const int y = dice.getBottom() + 6 + h < getHeight() - 8 ? dice.getBottom() + 6 : dice.getY() - h - 6;
+    variationBar_.setBounds(x, y, w, h);
+    variationBar_.setVisible(true);
+    variationBar_.toFront(false);
+}
+
+void GristoView::closeVariations(bool keep)
+{
+    if (keep)
+        processor_.keepVariations();
+    else
+        processor_.cancelVariations();
+    variationBar_.setVisible(false);
+}
+
 void GristoView::showPage(int page)
 {
+    if (variationBar_.isVisible()) // leaving the page keeps the take you hear
+        closeVariations(true);
     page_ = page;
     if (isArpPage())
     {
@@ -3147,6 +3195,11 @@ void GristoView::setupArpPage()
     setupChoice(arpOrder_, p::laneId(p::arpOrder, 0), "Order");
     setupChoice(arpScale_, p::laneId(p::arpScale, 0), "Scale");
     setupChoice(arpDivide_, p::laneId(p::arpDivide, 0), "Step on");
+    setupChoice(arpTrigMute_, p::laneId(p::arpTrigMute, 0), "Triggers");
+    arpTrigMute_.label.setVisible(false);
+    setHelp(arpTrigMute_.box, "Triggers: pre or post mute/solo",
+            "Pre: the arp steps on its trigger drums as written, even while they're muted or another part is soloed (mute a kick, keep the bassline). "
+            "Post: a muted or un-soloed drum stops stepping the arp.");
     setHelp(arpDivide_.box, "Step on", "The arp plays on every trigger hit, or only on every 2nd, 3rd... hit: a slower line over the same drums.");
     arpMode_.label.setVisible(false);
     arpReset_.label.setVisible(false);
@@ -3237,6 +3290,7 @@ void GristoView::bindArp(int arp)
     bindChoice(arpMode_, p::laneId(p::arpMode, arp));
     bindChoice(arpReset_, p::laneId(p::arpReset, arp));
     bindChoice(arpDivide_, p::laneId(p::arpDivide, arp));
+    bindChoice(arpTrigMute_, p::laneId(p::arpTrigMute, arp));
     bindChoice(arpOrder_, p::laneId(p::arpOrder, arp));
     bindChoice(arpScale_, p::laneId(p::arpScale, arp));
     bindKnob(arpOctaves_, p::laneId(p::arpOctaves, arp));
@@ -3816,6 +3870,7 @@ void GristoView::resized()
     arpLatch_.button.setBounds(604, kModRowY, 60, 26);
     arpDivide_.label.setBounds(256, kModRowY + 170, 54, 24);
     arpDivide_.box.setBounds(310, kModRowY + 170, 132, 24);
+    arpTrigMute_.box.setBounds(448, kModRowY + 170, 140, 24);
     arpFollow_.button.setBounds(670, kModRowY, 76, 26);
     if (arpChannel_ != nullptr)
         arpChannel_->setBounds(24, kModBottomY - 2, 92, 22);
@@ -3874,6 +3929,7 @@ void GristoView::resized()
         placeSmallKnob(chordGate_, rx + 274, y + 42);
         for (int v = 0; v < gristo::kNumVoices; ++v)
             chordStabs_[v].button.setBounds(rx + v * 35, y + 84, 33, 22);
+        chordStabMute_.box.setBounds(rx + 214, y + 84, 106, 22);
         // Voicing
         chordVoicing_.box.setBounds(rx, y + 132, 140, 24);
         chordOctave_.box.setBounds(rx + 146, y + 132, 62, 24);

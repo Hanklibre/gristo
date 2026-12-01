@@ -1148,3 +1148,34 @@ TEST("plugin: A/B keeps two versions to compare; a drum's Lock reaches the engin
     const auto e = p::readEngineParams(proc->state, proc->modPoints, &proc->stepEdits, &proc->circleSteps);
     CHECK(e.pattern.locked[gristo::Snare] && !e.pattern.locked[gristo::Kick]);
 }
+
+TEST("plugin: Dice offers four takes; Near stays close, Far goes far; Back restores, Use keeps")
+{
+    auto proc = makeProcessor();
+    setParam(*proc, p::mapX, 0.5f);
+    setParam(*proc, p::mapY, 0.5f);
+    proc->startVariations(GristoProcessor::DicePattern, 1.0f);
+    CHECK(proc->variationSection() == GristoProcessor::DicePattern && proc->variationPicked() == 0);
+    std::set<int> xs;
+    for (int k = 0; k < GristoProcessor::kNumVariations; ++k)
+    {
+        proc->pickVariation(k);
+        xs.insert(juce::roundToInt(getParam(*proc, p::mapX) * 1000.0f));
+    }
+    CHECK(xs.size() == GristoProcessor::kNumVariations); // four different takes
+    proc->cancelVariations();
+    CHECK(std::abs(getParam(*proc, p::mapX) - 0.5f) < 1e-3f && proc->variationSection() < 0); // Back: as it was
+
+    proc->startVariations(GristoProcessor::DicePattern, 0.05f); // Near
+    float farthest = 0.0f;
+    for (int k = 0; k < GristoProcessor::kNumVariations; ++k)
+    {
+        proc->pickVariation(k);
+        farthest = std::max(farthest, std::abs(getParam(*proc, p::mapX) - 0.5f));
+    }
+    CHECK(farthest < 0.06f);
+    proc->pickVariation(2);
+    const float kept = getParam(*proc, p::mapX);
+    proc->keepVariations();
+    CHECK(std::abs(getParam(*proc, p::mapX) - kept) < 1e-6f && proc->variationSection() < 0); // Use: stays
+}

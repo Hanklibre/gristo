@@ -1067,6 +1067,11 @@ void GristoProcessor::readSamples(const juce::ValueTree& parent)
 
 void GristoProcessor::setValue(const juce::String& id, float value)
 {
+    if (diceSink_ != nullptr) // collecting a variation
+    {
+        diceSink_->emplace_back(id, value);
+        return;
+    }
     if (auto* param = state.getParameter(id))
         param->setValueNotifyingHost(param->convertTo0to1(value));
 }
@@ -1540,9 +1545,108 @@ void GristoProcessor::diceAll()
             dice(section);
 }
 
+void GristoProcessor::applySettings(const ParamValues& settings)
+{
+    for (const auto& [id, value] : settings)
+        if (auto* param = state.getParameter(id))
+        {
+            const float normalised = juce::jlimit(0.0f, 1.0f, param->convertTo0to1(value));
+            if (std::abs(param->getValue() - normalised) > 1.0e-6f)
+                param->setValueNotifyingHost(normalised);
+        }
+}
+
+void GristoProcessor::startVariations(int section, float distance)
+{
+    if (variationSection_ >= 0 && variationSection_ != section)
+        keepVariations(); // another section: the last one stays as it is
+    if (variationSection_ != section)
+    {
+        // What the section's settings are now: the starting point, and what Back restores.
+        ParamValues ids;
+        juce::Random any(1);
+        diceRandom_ = &any;
+        diceSink_ = &ids;
+        dice(section);
+        diceSink_ = nullptr;
+        diceRandom_ = nullptr;
+        variationOriginal_.clear();
+        for (const auto& [id, value] : ids)
+            if (auto* param = state.getParameter(id))
+                variationOriginal_.emplace_back(id, param->convertFrom0to1(param->getValue()));
+        variationSection_ = section;
+    }
+    variationSeed_ = juce::Random::getSystemRandom().nextInt64();
+    regenerateVariations(distance);
+}
+
+void GristoProcessor::regenerateVariations(float distance)
+{
+    if (variationSection_ < 0)
+        return;
+    distance = juce::jlimit(0.0f, 1.0f, distance);
+    for (int k = 0; k < kNumVariations; ++k)
+    {
+        // A take: the section diced with its own seed, then drawn back towards where it
+        // was by (1 - distance). Switches and choices change only with a chance of `distance`.
+        ParamValues diced;
+        juce::Random r(variationSeed_ + k * 7919);
+        diceRandom_ = &r;
+        diceSink_ = &diced;
+        dice(variationSection_);
+        diceSink_ = nullptr;
+        diceRandom_ = nullptr;
+        auto& take = variations_[static_cast<size_t>(k)];
+        take.clear();
+        for (const auto& [id, value] : diced)
+        {
+            auto* param = state.getParameter(id);
+            if (param == nullptr)
+                continue;
+            float from = value;
+            for (const auto& [oid, ovalue] : variationOriginal_)
+                if (oid == id)
+                    from = ovalue;
+            const bool stepped = dynamic_cast<juce::AudioParameterChoice*>(param) != nullptr || dynamic_cast<juce::AudioParameterBool*>(param) != nullptr
+                                 || dynamic_cast<juce::AudioParameterInt*>(param) != nullptr || param->getNumSteps() < 64;
+            float to = value;
+            if (stepped)
+                to = r.nextFloat() < distance ? value : from;
+            else
+            {
+                const float a = param->convertTo0to1(from), b = param->convertTo0to1(value);
+                to = param->convertFrom0to1(a + (b - a) * distance);
+            }
+            take.emplace_back(id, to);
+        }
+    }
+    pickVariation(0);
+}
+
+void GristoProcessor::pickVariation(int index)
+{
+    if (variationSection_ < 0 || index < 0 || index >= kNumVariations)
+        return;
+    variationPicked_ = index;
+    applySettings(variations_[static_cast<size_t>(index)]);
+}
+
+void GristoProcessor::keepVariations()
+{
+    variationSection_ = variationPicked_ = -1;
+    variationOriginal_.clear();
+}
+
+void GristoProcessor::cancelVariations()
+{
+    if (variationSection_ >= 0)
+        applySettings(variationOriginal_);
+    keepVariations();
+}
+
 void GristoProcessor::dice(int section)
 {
-    auto& r = juce::Random::getSystemRandom();
+    auto& r = diceRandom_ != nullptr ? *diceRandom_ : juce::Random::getSystemRandom();
     auto range = [&r](float lo, float hi) { return lo + (hi - lo) * r.nextFloat(); };
     auto pick = [&r](std::initializer_list<float> options) { return *(options.begin() + r.nextInt(static_cast<int>(options.size()))); };
     auto choices = [this](const juce::String& id) {

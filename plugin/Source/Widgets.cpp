@@ -2073,6 +2073,89 @@ void CircleView::mouseUp(const juce::MouseEvent&)
 }
 
 // ---------------------------------------------------------------------------------
+// Variations
+
+VariationBar::VariationBar()
+{
+    for (int k = 0; k < 4; ++k)
+    {
+        auto& b = takes_[k];
+        b.setButtonText(juce::String(k + 1));
+        b.setClickingTogglesState(false);
+        b.setColour(juce::TextButton::buttonOnColourId, colours::accent);
+        b.setColour(juce::TextButton::textColourOnId, colours::background);
+        b.onClick = [this, k] {
+            setPicked(k);
+            if (onPick)
+                onPick(k);
+        };
+        addAndMakeVisible(b);
+    }
+    distance_.setSliderStyle(juce::Slider::LinearBar);
+    distance_.setRange(0.05, 1.0, 0.01);
+    distance_.setValue(0.6, juce::dontSendNotification);
+    distance_.textFromValueFunction = [](double v) { return v < 0.35 ? juce::String("Near") : v < 0.75 ? juce::String("Medium") : juce::String("Far"); };
+    distance_.updateText();
+    distance_.onDragEnd = [this] {
+        if (onDistance)
+            onDistance(distance());
+    };
+    addAndMakeVisible(distance_);
+    more_.onClick = [this] { if (onMore) onMore(); };
+    keep_.onClick = [this] { if (onKeep) onKeep(); };
+    back_.onClick = [this] { if (onBack) onBack(); };
+    keep_.setColour(juce::TextButton::buttonColourId, colours::accent.withAlpha(0.85f));
+    keep_.setColour(juce::TextButton::textColourOffId, colours::background);
+    for (auto* b : { &more_, &keep_, &back_ })
+        addAndMakeVisible(*b);
+}
+
+void VariationBar::setPicked(int index)
+{
+    for (int k = 0; k < 4; ++k)
+        takes_[k].setToggleState(k == index, juce::dontSendNotification);
+}
+
+void VariationBar::setTitle(const juce::String& title)
+{
+    title_ = title;
+    repaint();
+}
+
+void VariationBar::paint(juce::Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat();
+    g.setColour(juce::Colours::black.withAlpha(0.35f)); // a soft shadow: it floats
+    g.fillRoundedRectangle(r.translated(0.0f, 2.0f), 8.0f);
+    g.setColour(colours::panel.brighter(0.08f));
+    g.fillRoundedRectangle(r.reduced(0.0f, 1.0f), 8.0f);
+    g.setColour(colours::accent.withAlpha(0.6f));
+    g.drawRoundedRectangle(r.reduced(0.5f, 1.5f), 8.0f, 1.0f);
+    g.setColour(colours::dim);
+    g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+    g.drawText(title_, getLocalBounds().reduced(10, 0).removeFromLeft(92), juce::Justification::centredLeft);
+}
+
+void VariationBar::resized()
+{
+    auto r = getLocalBounds().reduced(6, 5);
+    r.removeFromLeft(92);
+    for (auto& b : takes_)
+    {
+        b.setBounds(r.removeFromLeft(30));
+        r.removeFromLeft(3);
+    }
+    r.removeFromLeft(6);
+    back_.setBounds(r.removeFromRight(48));
+    r.removeFromRight(4);
+    keep_.setBounds(r.removeFromRight(52));
+    r.removeFromRight(4);
+    more_.setBounds(r.removeFromRight(44));
+    r.removeFromRight(6);
+    distance_.setBounds(r);
+}
+
+// ---------------------------------------------------------------------------------
 // Lock
 
 void drawPadlock(juce::Graphics& g, juce::Rectangle<float> area, bool closed, juce::Colour colour)

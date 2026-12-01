@@ -122,6 +122,17 @@ public:
                    DiceSound1, DiceSound2, DiceSound3, DiceSound4, NumSections };
     void dice(int section);
     void diceAll();
+    // --- Variations: Dice as a choice. Four takes on a section (seeded), from near the
+    // current settings to far (`distance` 0..1); the first plays at once, pickVariation
+    // auditions another, keep / cancel ends it (cancel restores what was there).
+    static constexpr int kNumVariations = 4;
+    void startVariations(int section, float distance);
+    void regenerateVariations(float distance); // new takes of the same section, same starting point
+    void pickVariation(int index);
+    void keepVariations();
+    void cancelVariations();
+    int variationSection() const { return variationSection_; }
+    int variationPicked() const { return variationPicked_; }
     // A nudge instead of a reroll: 0 = nothing, small = variations of what is there,
     // 1 = the same as Dice. Locked sections stay as they are.
     void mutate(float amount);
@@ -222,6 +233,14 @@ private:
     std::vector<Snapshot> undo_, redo_;
     Snapshot ab_[2];
     int abSide_ = 0;
+    using ParamValues = std::vector<std::pair<juce::String, float>>; // parameter id, plain value
+    ParamValues* diceSink_ = nullptr;   // while set, dice() collects its settings here instead of applying them
+    juce::Random* diceRandom_ = nullptr;
+    ParamValues variationOriginal_;
+    std::array<ParamValues, kNumVariations> variations_;
+    int variationSection_ = -1, variationPicked_ = -1;
+    juce::int64 variationSeed_ = 1;
+    void applySettings(const ParamValues& settings);
     Snapshot lastSnapshot_;
     int historyTick_ = 0;
     std::array<Snapshot, kNumScenes> scenes_;

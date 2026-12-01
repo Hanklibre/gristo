@@ -164,6 +164,9 @@ private:
     juce::TextButton undoButton_ { "Undo" }, redoButton_ { "Redo" }, diceAllButton_ { "Dice" };
     juce::TextButton abButtons_[2] { juce::TextButton { "A" }, juce::TextButton { "B" } };
     juce::TextButton diceButtons_[GristoProcessor::NumSections], keepButtons_[GristoProcessor::NumSections];
+    VariationBar variationBar_; // Dice's four takes, by the Dice that opened it
+    void openVariations(int section);
+    void closeVariations(bool keep);
     juce::TextButton sceneButtons_[GristoProcessor::kNumScenes], chainButton_ { "Chain" };
     juce::ComboBox chainBars_, sourceBox_;
     Knob macros_[gristo::kNumMacros];
@@ -329,7 +332,7 @@ private:
     // Arp page: one set of controls, bound to the arp being shown
     Toggle arpOn_, arpLatch_;
     Toggle arpTriggers_[gristo::kNumVoices];
-    Choice arpMode_, arpReset_, arpOrder_, arpScale_, arpDivide_;
+    Choice arpMode_, arpReset_, arpOrder_, arpScale_, arpDivide_, arpTrigMute_, chordStabMute_;
     Knob arpOctaves_, arpGate_, arpLength_, arpDensity_, arpAccent_, arpSlide_, arpMutate_, arpProb_, arpProbRandom_;
     Toggle arpFollow_;
     juce::TextButton arpNew_;
