@@ -488,6 +488,8 @@ void GristoView::setupKnob(Knob& k, const juce::String& paramId, const juce::Str
     k.label.setFont(juce::FontOptions(12.0f));
     k.label.setColour(juce::Label::textColourId, colours::dim);
     addAndMakeVisible(k.label);
+    // The name is part of the knob: dragging it turns the knob (a bigger target for touch).
+    k.label.addMouseListener(&k.slider, false);
     k.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(processor_.state, paramId, k.slider);
     if (auto* param = processor_.state.getParameter(paramId)) // double-click: back to the default
         k.slider.setDoubleClickReturnValue(true, param->convertFrom0to1(param->getDefaultValue()));
@@ -725,9 +727,30 @@ void GristoView::updateModulationDisplay(const gristo::EngineParams& params)
                 arpView_.transposeLanes.push_back(colour);
         }
 
+    // The big knobs (Busy, Loose, Wild) move families of settings: a ring on each knob
+    // they move, from where it is set to where the big knobs take it (no hidden changes).
+    {
+        const auto macroColour = colours::cool.brighter(0.4f);
+        auto macroRing = [&](int target, double effective) {
+            if (auto* s = targetSliders_[static_cast<size_t>(target)])
+            {
+                const float base = static_cast<float>(s->valueToProportionOfLength(s->getValue()));
+                const float to = static_cast<float>(s->valueToProportionOfLength(juce::jlimit(s->getMinimum(), s->getMaximum(), effective)));
+                if (std::abs(to - base) > 0.01f)
+                    s->rings.push_back({ macroColour, base, to });
+            }
+        };
+        for (int v = 0; v < gristo::kNumVoices; ++v)
+            macroRing(mod::kFill + v, params.pattern.fill[static_cast<size_t>(v)]);
+        macroRing(mod::kChaos, params.pattern.chaos);
+        macroRing(mod::kShuffle, params.groove.shuffle);
+        macroRing(mod::kFlamMs, params.groove.feelMs);
+        macroRing(mod::kHumanize, params.humanize.amount);
+    }
+
     // Live values while playing.
     const bool playing = processor_.displayPlaying.load();
-    const auto step = static_cast<std::int64_t>(std::floor(processor_.displayPpq.load() * gristo::kStepsPerBeat));
+    const auto step = static_cast<std::int64_t>(std::floor(processor_.heardPpq() * gristo::kStepsPerBeat));
     const gristo::EngineParams ep = previewEngine_.effectiveParams(step);
     if (playing)
     {
@@ -1017,6 +1040,11 @@ void GristoView::showSizeMenu()
 
 void GristoView::timerCallback()
 {
+    // The standalone app knows its audio device's output latency: the playheads allow for it.
+    if (juce::JUCEApplicationBase::isStandaloneApp() && ++latencyTicks_ % 30 == 0)
+        if (auto* holder = juce::StandalonePluginHolder::getInstance())
+            if (auto* device = holder->deviceManager.getCurrentAudioDevice())
+                processor_.deviceLatencySeconds.store(device->getOutputLatencyInSamples() / std::max(1.0, device->getCurrentSampleRate()));
     for (int s = 0; s < gristo::sound::kNumSynths; ++s)
         updateToneLabels(s);
     const gristo::EngineParams params = p::readEngineParams(processor_.state, processor_.modPoints, &processor_.stepEdits, &processor_.circleSteps);
@@ -1065,7 +1093,7 @@ void GristoView::timerCallback()
     }
     mapPad_.repaint();
     nodeLabel_.setText("Near: " + mapPad_.nearestNodeName(), juce::dontSendNotification);
-    timelineView_.update(processor_.displayPpq.load(), processor_.displayPlaying.load(),
+    timelineView_.update(processor_.heardPpq(), processor_.displayPlaying.load(),
                          params.modulation.lanes[static_cast<size_t>(selectedLane_)].bars, selectedPart_);
     laneEditor_.repaint();
     if (++presetRefresh_ >= 8) // a few times a second is plenty
@@ -1635,7 +1663,7 @@ void GristoView::updateCircles(const gristo::EngineParams& params)
     CircleView::Rings rings;
     std::array<int, gristo::kNumVoices> playing {};
     const bool running = processor_.displayPlaying.load();
-    const auto step = static_cast<std::int64_t>(std::floor(processor_.displayPpq.load() * gristo::kStepsPerBeat));
+    const auto step = static_cast<std::int64_t>(std::floor(processor_.heardPpq() * gristo::kStepsPerBeat));
     for (int v = 0; v < gristo::kNumVoices; ++v)
     {
         auto& ring = rings[static_cast<size_t>(v)];
@@ -1728,6 +1756,9 @@ void GristoView::setupChordPage()
     };
     styleList_.onPick = [this](int index) { loadStyleProgression(index); };
     setHelp(styleBox_, "Style", "Progressions to start from, by style. The map then rings the chords this style tends to go to next, from the chord you last heard or placed.");
+    setHelp(harmonyPad_, "Harmony map", "Drag to move home. Neighbours share two notes, so any move sounds related: darker to the left, brighter to the right, richer towards the top. "
+                                        "In Progression: hold a chord to hear it; double-click it or drag it onto a slot to keep it. Rings: where the chosen style usually goes next; "
+                                        "dashed with a spark: bolder moves that still share notes.");
     setHelp(styleList_, "Progressions", "Click one: it goes into the progression (in its own major or minor, in your key) and plays once while stopped. Then change it chord by chord.");
     for (juce::Component* c : std::initializer_list<juce::Component*> { &styleBox_, &styleList_ })
         addAndMakeVisible(c);
@@ -1837,6 +1868,24 @@ void GristoView::setupChordPage()
         beats[static_cast<size_t>(to)] = length;
         setProgression(slots, beats);
     };
+    progression_.onFit = [this](int slot) {
+        // ChordRipple's "ripple": the chords either side move to the nearby chord that
+        // keeps the most notes in common, so the change still flows.
+        Slots slots, beats;
+        readProgression(slots, beats);
+        const auto c = p::readEngineParams(processor_.state, processor_.modPoints).chords;
+        const int n = gristo::Chords::progressionLength(c);
+        auto at = [&](int k) { return slots[static_cast<size_t>((k + n) % n)]; };
+        for (int k : { slot - 1, slot + 1 })
+        {
+            const int j = (k + n) % n;
+            if (j == slot)
+                continue;
+            slots[static_cast<size_t>(j)] = gristo::fitBetween(c, at(j), at(j - 1), at(j + 1));
+        }
+        setProgression(slots, beats);
+        showMessage("Fitted", "The chords either side now share notes with it. Undo brings them back.");
+    };
     progression_.onLength = [this](int slot, int length) {
         setParameter(p::laneId(p::chordProgBeats, slot), static_cast<float>(juce::jlimit(1, gristo::kMaxSlotBeats, length)));
         showMessage("Progression", "Slot " + juce::String(slot + 1) + ": " + ProgressionStrip::lengthName(length) + ". Drag a slot's right edge to change its length.");
@@ -1850,7 +1899,7 @@ void GristoView::setupChordPage()
     };
     useWalk_.onClick = [this] {
         const auto c = p::readEngineParams(processor_.state, processor_.modPoints).chords;
-        const auto step = static_cast<std::int64_t>(std::floor(processor_.displayPpq.load() * gristo::kStepsPerBeat));
+        const auto step = static_cast<std::int64_t>(std::floor(processor_.heardPpq() * gristo::kStepsPerBeat));
         Slots none {};
         setProgression(gristo::Chords::walkOf(c, c.frozen ? static_cast<std::int64_t>(c.frozenPhrase) * gristo::Chords::phraseSteps(c) : step), none);
         setParameter(p::chordMode, static_cast<float>(gristo::HarmonyMode::Progression));
@@ -1874,7 +1923,6 @@ void GristoView::setupChordPage()
     catchButton_.setColour(juce::TextButton::textColourOnId, colours::background);
     catchButton_.onClick = [this] { processor_.catchHarmony(); };
 
-    setHelp(harmonyPad_, "Harmony map", "Drag to move home. Neighbours share two notes, so any move sounds related: darker to the left, brighter to the right, richer towards the top. In Progression: click and hold a chord to hear it; double-click it or drag it onto a slot to keep it.");
     setHelp(chordOn_.button, "Chords on", "Switches the chord part on. Arps set to Chords follow it.");
     setHelp(chordKey_.box, "Key", "The key: its tonic chord sits in the middle column of the map.");
     setHelp(chordMinor_.box, "Major / minor", "Whether the middle of the map is the major or the minor tonic.");
@@ -2057,10 +2105,10 @@ void GristoView::updateChordPage(const gristo::EngineParams& params)
     {
         const bool editable = c.mode == gristo::HarmonyMode::Progression;
         const bool playing = processor_.displayPlaying.load();
-        const auto step = static_cast<std::int64_t>(std::floor(processor_.displayPpq.load() * gristo::kStepsPerBeat));
+        const auto step = static_cast<std::int64_t>(std::floor(processor_.heardPpq() * gristo::kStepsPerBeat));
         const auto walkStep = c.frozen ? static_cast<std::int64_t>(c.frozenPhrase) * gristo::Chords::phraseSteps(c) : step;
         const int length = std::clamp(c.chordSteps, 1, 64);
-        const double stepExact = processor_.displayPpq.load() * gristo::kStepsPerBeat;
+        const double stepExact = processor_.heardPpq() * gristo::kStepsPerBeat;
         Slots beats;
         for (int k = 0; k < gristo::kMaxProgression; ++k)
             beats[static_cast<size_t>(k)] = editable ? gristo::Chords::slotSteps(c, k) / 4 : std::max(1, length / 4);
@@ -2097,9 +2145,13 @@ void GristoView::updateChordPage(const gristo::EngineParams& params)
             if (from < 0 && gristo::Chords::progressionLength(c) > 0)
                 from = c.progression[static_cast<size_t>(gristo::Chords::progressionLength(c) - 1)];
             harmonyPad_.setSuggestions(gristo::styleSuggestions(c, juce::jmax(0, styleBox_.getSelectedId() - 1), from));
+            harmonyPad_.setBold(gristo::boldSuggestions(c, juce::jmax(0, styleBox_.getSelectedId() - 1), from, 3));
         }
         else
+        {
             harmonyPad_.setSuggestions({});
+            harmonyPad_.setBold({});
+        }
         useWalk_.setEnabled(c.mode == gristo::HarmonyMode::Wander);
         addChord_.setEnabled(editable && candidate_ >= 0);
         harmonyPad_.setCandidate(editable ? candidate_ : -1);
@@ -2154,9 +2206,9 @@ void GristoView::setupPlayPage()
     grit_.label.setVisible(false);
     for (Knob* k : { &busy_, &loose_, &wild_, &dirt_, &space_ })
         k->label.setFont(juce::FontOptions(14.0f, juce::Font::bold));
-    setHelp(busy_, "Busy", "How much the drums play. Left: almost nothing. Middle: as set in Edit. Right: every drum fills up, the hats start to ratchet.");
-    setHelp(loose_, "Loose", "Shuffle, humanize and flam together: machine-tight on the left, drunk on the right.");
-    setHelp(wild_, "Wild", "How much the pattern changes by itself: chaos, the map position, fills and the arps' lines move from bar to bar.");
+    setHelp(busy_, "Busy", "How much the drums play. Left: almost nothing. Middle: as set in Edit. Right: every drum fills up, the hats start to ratchet. Blue rings on the knobs in Edit show what it moves.");
+    setHelp(loose_, "Loose", "Shuffle, humanize and flam together: machine-tight on the left, drunk on the right. Blue rings on the knobs in Edit show what it moves.");
+    setHelp(wild_, "Wild", "How much the pattern changes by itself: chaos, the map position, fills and the arps' lines move from bar to bar. Blue rings on the knobs in Edit show what it moves.");
     setHelp(dirt_, "Dirt", "How much grit, of the kind picked next to it. Works on the whole sound.");
     setHelp(grit_.box, "Grit", "Tape: saturation, wow and flutter, hiss, soft highs. Crunch: an old sampler's low rate and coarse converters. Drive: overdriven channels into a compressor that pumps.");
     setHelp(space_, "Space", "Reverb and delay for everything. Left: dry. Middle: as set. Right: far away, with a bigger room and longer echoes.");

@@ -44,5 +44,12 @@ std::vector<std::pair<int, int>> styleProgressionCells(const ChordParams& p, con
 // Per cell code, how strongly a style moves to it from `fromCell` (0..1, 0 = never),
 // from all of the style's progressions (in the mode of `p`).
 std::vector<float> styleSuggestions(const ChordParams& p, int styleIndex, int fromCell);
+// Bolder moves from `fromCell`: chords the style wouldn't usually take that still keep
+// notes in common with it (so they connect), further away on the map or richer: the
+// adventurous options shown next to the typical ones. At most `count`, best first.
+std::vector<int> boldSuggestions(const ChordParams& p, int styleIndex, int fromCell, int count = 4);
+// "Fit the neighbours": the chord near `cell` (two columns either way, same row) that
+// keeps the most notes in common with the chords before and after it (-1: none).
+int fitBetween(const ChordParams& p, int cell, int before, int after);
 
 } // namespace gristo

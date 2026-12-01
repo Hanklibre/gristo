@@ -211,6 +211,7 @@ public:
     void setCandidate(int cellCode); // the chord last heard, marked on the map (-1 none)
     // Where a style tends to go next, per cell code (0..1): a soft ring on those chords.
     void setSuggestions(const std::vector<float>& weights);
+    void setBold(const std::vector<int>& cells); // the adventurous options: a spark and a dashed outline
     void mouseDoubleClick(const juce::MouseEvent&) override;
     static constexpr const char* kChordDragPrefix = "gristo-chord:";
     juce::String playingName() const; // "Am9", or the home chord while nothing sounds
@@ -230,6 +231,7 @@ private:
     bool dragged_ = false;
     int pressedCode_ = -1, candidate_ = -1;
     std::vector<float> suggestions_;
+    std::vector<int> bold_;
     gristo::HarmonyCell cellAt(juce::Point<float> pos) const;
 };
 
@@ -258,6 +260,7 @@ public:
     std::function<void(int slot)> onDuplicate;
     std::function<void(int slot, int beats)> onLength;
     std::function<void(int from, int to)> onMove; // a slot dragged to another place
+    std::function<void(int slot)> onFit;          // fit the chords either side to this one
     std::function<void(int slot)> onSelect; // -1: none
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;

@@ -240,7 +240,7 @@ private:
     std::unique_ptr<NumberSelector> ringLength_[gristo::kNumVoices], ringDivide_[gristo::kNumVoices];
     int selectedRing_ = 0, circlesReturnPage_ = 0;
     bool circlesShown_ = false;
-    int lastRingPart_ = -1;
+    int lastRingPart_ = -1, latencyTicks_ = 0;
     std::vector<juce::Component*> chordPageComponents();
     void updateChordPage(const gristo::EngineParams& params);
     Toggle chordOn_;

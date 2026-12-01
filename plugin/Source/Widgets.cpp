@@ -496,7 +496,7 @@ void ArpView::paint(juce::Graphics& g)
     const bool playing = processor_.displayPlaying.load();
     const std::int64_t count = processor_.displayArpCount[a].load();
     const int resetLen = Engine::resetSteps(params_);
-    const auto step = static_cast<std::int64_t>(std::floor(processor_.displayPpq.load() * kStepsPerBeat));
+    const auto step = static_cast<std::int64_t>(std::floor(processor_.heardPpq() * kStepsPerBeat));
     const std::int64_t cycle = playing ? floorDiv(step, resetLen) : 0;
     const ArpPattern pattern = Arp::pattern(params_.seed, params_.mutate, cycle);
     const bool generate = params_.mode == ArpMode::Generate;
@@ -1195,7 +1195,7 @@ void LaneEditor::paint(juce::Graphics& g)
     gristo::ModLane lfo;
     lfo.wave = static_cast<gristo::LaneWave>(static_cast<int>(processor_.state.getRawParameterValue(p::laneId(p::modWave, lane_))->load()));
     lfo.lfoRate = static_cast<int>(processor_.state.getRawParameterValue(p::laneId(p::modRate, lane_))->load());
-    const auto playStep = static_cast<std::int64_t>(std::floor(processor_.displayPpq.load() * gristo::kStepsPerBeat));
+    const auto playStep = static_cast<std::int64_t>(std::floor(processor_.heardPpq() * gristo::kStepsPerBeat));
     const std::int64_t windowStart = processor_.displayPlaying.load() ? gristo::floorDiv(playStep, n) * n : 0;
     juce::Path line;
     for (int i = 0; i < n; ++i)
@@ -1216,7 +1216,7 @@ void LaneEditor::paint(juce::Graphics& g)
 
     if (processor_.displayPlaying.load())
     {
-        const auto step = static_cast<std::int64_t>(std::floor(processor_.displayPpq.load() * gristo::kStepsPerBeat));
+        const auto step = static_cast<std::int64_t>(std::floor(processor_.heardPpq() * gristo::kStepsPerBeat));
         const int i = gristo::floorMod(step, n);
         g.setColour(juce::Colours::white.withAlpha(0.18f));
         g.fillRect(juce::Rectangle<float>(area.getX() + i * stepW, area.getY(), stepW, area.getHeight()));
@@ -1280,6 +1280,15 @@ gristo::HarmonyCell decodeCell(int code) { return { code / 8 - kHalfColumns, cod
 } // namespace
 
 HarmonyPad::HarmonyPad(juce::AudioProcessorValueTreeState& state) : state_(state) {}
+
+void HarmonyPad::setBold(const std::vector<int>& cells)
+{
+    if (cells != bold_)
+    {
+        bold_ = cells;
+        repaint();
+    }
+}
 
 void HarmonyPad::setSuggestions(const std::vector<float>& weights)
 {
@@ -1367,6 +1376,20 @@ void HarmonyPad::paint(juce::Graphics& g)
                 const float w = suggestions_[static_cast<size_t>(code)];
                 g.setColour(colours::random.withAlpha(0.25f + 0.6f * w));
                 g.drawRoundedRectangle(area.reduced(2.5f), 5.0f, 1.0f + 1.5f * w);
+            }
+            if (std::find(bold_.begin(), bold_.end(), code) != bold_.end()) // a bolder move: dashed, with a spark
+            {
+                juce::Path outline;
+                outline.addRoundedRectangle(area.reduced(2.5f), 5.0f);
+                juce::Path dashed;
+                const float dashes[] = { 4.0f, 3.0f };
+                juce::PathStrokeType(1.4f).createDashedStroke(dashed, outline, dashes, 2);
+                g.setColour(colours::hot.withAlpha(0.85f));
+                g.fillPath(dashed);
+                const auto spark = juce::Point<float>(area.getX() + 7.0f, area.getY() + 7.0f);
+                juce::Path star;
+                star.addStar(spark, 4, 1.2f, 3.6f);
+                g.fillPath(star);
             }
             if (code == candidate_ && params_.mode == HarmonyMode::Progression) // the chord last heard
             {
@@ -1760,12 +1783,15 @@ void ProgressionStrip::mouseDown(const juce::MouseEvent& e)
         menu.addSectionHeader(gristo::Chords::name(params_, gristo::Chords::cellFromCode(slots_[static_cast<size_t>(slot)])));
         menu.addSubMenu("Length", lengths);
         menu.addItem(2, "Duplicate", n < gristo::kMaxProgression);
+        menu.addItem(4, "Fit the neighbours to it", n > 1);
         menu.addItem(3, "Remove");
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition(), [this, slot](int result) {
             if (result >= 100 && onLength)
                 onLength(slot, result - 100);
             else if (result == 2 && onDuplicate)
                 onDuplicate(slot);
+            else if (result == 4 && onFit)
+                onFit(slot);
             else if (result == 3 && onRemove)
             {
                 onRemove(slot);

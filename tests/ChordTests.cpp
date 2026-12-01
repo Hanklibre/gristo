@@ -1028,3 +1028,20 @@ TEST("harmony: every style progression lands on the map, in every key, and sugge
     const auto next = styleSuggestions(p, 0, ii);
     CHECK(next[static_cast<size_t>(v)] > 0.99f);
 }
+
+TEST("harmony: bold suggestions connect but surprise; fitting the neighbours keeps common notes")
+{
+    ChordParams p = cMajor();
+    const int c = cellCode(0, 0);
+    const auto bold = boldSuggestions(p, 0, c);
+    CHECK(!bold.empty() && bold.size() <= 4);
+    const auto safe = styleSuggestions(p, 0, c);
+    for (int code : bold)
+    {
+        CHECK(std::abs(Chords::cellFromCode(code).column) >= 2); // away from C
+        CHECK(safe[static_cast<size_t>(code)] <= 0.05f);          // not the usual move
+    }
+    // Between C and Am, a chord near G fits as Em (two notes in common with each).
+    const int fitted = fitBetween(p, cellCode(2, 0), c, cellCode(-1, 0));
+    CHECK(fitted == cellCode(1, 0));
+}

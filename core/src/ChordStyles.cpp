@@ -1,6 +1,7 @@
 #include "gristo/ChordStyles.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace gristo {
@@ -125,6 +126,89 @@ std::vector<float> styleSuggestions(const ChordParams& p, int styleIndex, int fr
         for (auto& w : weight)
             w /= top;
     return weight;
+}
+
+namespace {
+std::array<bool, 12> pitchClasses(const ChordParams& p, int cell)
+{
+    std::array<bool, 12> pcs {};
+    const Chord chord = Chords::build(p, Chords::cellFromCode(cell));
+    for (int k = 0; k < chord.count; ++k)
+        pcs[static_cast<size_t>(floorMod(chord.notes[static_cast<size_t>(k)], 12))] = true;
+    return pcs;
+}
+int commonTones(const std::array<bool, 12>& a, const std::array<bool, 12>& b)
+{
+    int n = 0;
+    for (size_t i = 0; i < 12; ++i)
+        n += a[i] && b[i] ? 1 : 0;
+    return n;
+}
+} // namespace
+
+std::vector<int> boldSuggestions(const ChordParams& p, int styleIndex, int fromCell, int count)
+{
+    std::vector<int> picks;
+    if (fromCell < 0)
+        return picks;
+    const auto safe = styleSuggestions(p, styleIndex, fromCell);
+    const HarmonyCell from = Chords::cellFromCode(fromCell);
+    const auto fromNotes = pitchClasses(p, fromCell);
+    std::vector<std::pair<float, int>> scored;
+    for (int column = -kHalf; column <= kHalf; ++column)
+        for (int row = 0; row < kHarmonyRows; ++row)
+        {
+            const int code = cellCode(column, row);
+            if (code == fromCell || safe[static_cast<size_t>(code)] > 0.05f)
+                continue;
+            const int distance = std::abs(column - from.column);
+            const int shared = commonTones(fromNotes, pitchClasses(p, code));
+            // Bold but connected: far enough to surprise, at least two notes in common.
+            if (distance < 2 || shared < 2)
+                continue;
+            const float score = static_cast<float>(shared) + 0.35f * static_cast<float>(std::min(distance, 4)) + 0.2f * static_cast<float>(row)
+                                - 0.5f * static_cast<float>(std::abs(row - from.row));
+            scored.emplace_back(score, code);
+        }
+    std::sort(scored.begin(), scored.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    // At most one per column: the options differ in where they go, not only in colour.
+    std::array<bool, kHarmonyColumns> used {};
+    for (const auto& [score, code] : scored)
+    {
+        const int column = Chords::cellFromCode(code).column + kHalf;
+        if (used[static_cast<size_t>(column)])
+            continue;
+        used[static_cast<size_t>(column)] = true;
+        picks.push_back(code);
+        if (static_cast<int>(picks.size()) >= count)
+            break;
+    }
+    return picks;
+}
+
+int fitBetween(const ChordParams& p, int cell, int before, int after)
+{
+    if (cell < 0)
+        return -1;
+    const HarmonyCell at = Chords::cellFromCode(cell);
+    const auto b = before >= 0 ? pitchClasses(p, before) : std::array<bool, 12> {};
+    const auto a = after >= 0 ? pitchClasses(p, after) : std::array<bool, 12> {};
+    int best = cell, bestScore = -1;
+    for (int column = std::max(-kHalf, at.column - 2); column <= std::min(kHalf, at.column + 2); ++column)
+    {
+        const int code = cellCode(column, at.row);
+        if (code == before || code == after) // a neighbour repeated isn't a move
+            continue;
+        const auto notes = pitchClasses(p, code);
+        // Common tones with both sides; ties keep the chord that was there.
+        const int score = commonTones(notes, b) + commonTones(notes, a);
+        if (score > bestScore || (score == bestScore && code == cell))
+        {
+            best = code;
+            bestScore = score;
+        }
+    }
+    return best;
 }
 
 } // namespace gristo

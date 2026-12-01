@@ -244,6 +244,7 @@ bool GristoProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 
 void GristoProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
+    bufferSeconds_.store(samplesPerBlock / std::max(1.0, sampleRate));
     sampleRate_ = sampleRate;
     engine_.reset();
     sound_.prepare(sampleRate);
@@ -1813,7 +1814,7 @@ void GristoProcessor::catchHarmony()
         return;
     }
     const auto chords = p::readEngineParams(state, modPoints, &stepEdits, &circleSteps).chords;
-    const auto step = static_cast<std::int64_t>(std::floor(displayPpq.load() * gristo::kStepsPerBeat));
+    const auto step = static_cast<std::int64_t>(std::floor(heardPpq() * gristo::kStepsPerBeat)); // catch what you hear
     auto phrase = gristo::Chords::phraseAt(chords, step);
     // Early in a phrase, what you just heard and liked is the one before.
     const int length = gristo::Chords::phraseSteps(chords);

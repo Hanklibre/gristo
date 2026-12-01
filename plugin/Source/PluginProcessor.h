@@ -42,6 +42,15 @@ public:
 
     // Read by the editor for the playhead display.
     std::atomic<double> displayPpq { 0.0 };
+    // Where the listener is: the block start lags into the speakers by about a buffer,
+    // plus the audio device's own output latency (set by the standalone app). Playheads
+    // and lit steps use this, so what you see lines up with what you hear.
+    double heardPpq() const
+    {
+        const double latency = bufferSeconds_.load(std::memory_order_relaxed) + deviceLatencySeconds.load(std::memory_order_relaxed);
+        return displayPlaying.load() ? std::max(0.0, displayPpq.load() - latency * displayBpm.load() / 60.0) : displayPpq.load();
+    }
+    std::atomic<double> deviceLatencySeconds { 0.0 };
     std::atomic<double> displayBpm { 120.0 };
     std::atomic<bool> displayPlaying { false };
 
@@ -184,6 +193,7 @@ public:
     std::array<std::atomic<float>, gristo::kNumParts> displayActivity {}; // velocity of the latest note-on; the editor clears it
 
 private:
+    std::atomic<double> bufferSeconds_ { 0.0 };
     // Audition: the cell asked for (and a counter, so the same one again plays again),
     // and the notes sounding with how many samples are left.
     std::atomic<int> auditionCell_ { -1 }, auditionRequest_ { 0 }, auditionReleasedFor_ { -1 }; // the press that was let go
