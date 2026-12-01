@@ -18,7 +18,10 @@ it true when the architecture changes.
    scenes, A/B, presets, MIDI). Things that are not parameters (drawn lanes, hand step
    edits, the Circles rings) live in atomic stores beside the tree and travel with
    state, presets and snapshots.
-4. **UI**: `PluginEditor.*` (pages, layout) and `Widgets.*` (custom components), drawn
+4. **UI**: `PluginEditor.*` (the view: top bar, part strip, help, page switching, paint
+   and resized), one file per page's setup and updates (`EditorChords.cpp`,
+   `EditorCircles.cpp`, `EditorArps.cpp`, `EditorSound.cpp`, `EditorFxPages.cpp`; the
+   shared layout grid in `EditorLayout.h`) and `Widgets.*` (custom components), drawn
    from a 30 Hz timer that reads parameters and the processor's display atomics. The UI
    never touches the live engine; it runs its own preview engine for drawing.
 

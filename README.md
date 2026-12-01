@@ -80,6 +80,24 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
   arps), the arps on channels 1, 2 and 4 (3 is the chords) with an Out Shift each, plus the built-in
   sounds, so it makes sound straight away.
 
+### Takes, bolder chords, and triggers before or after the mute
+
+* **Dice offers four takes:** Dice still rolls at once, and opens a bar by the button:
+  four takes on that section to switch between while it plays, how far they go
+  (**Near .. Far**), **New** for four more, **Use** to keep the one you hear, **Back**
+  to return to what you had.
+* **Arp and stab triggers before or after the mute** (on each arp page, by Step on,
+  and by the chords' stab drums): *Pre* (as before) the arp steps on its drums even
+  while they're muted or another part is soloed; *Post* a silent drum stops stepping it.
+* **Bolder chord suggestions:** next to the style's usual next chords (rings), up to
+  three bolder ones that still share notes (dashed, with a spark). A slot's
+  right-click menu can **fit the neighbours to it** (the chords either side move to
+  the nearby chord with the most notes in common).
+* **Busy, Loose and Wild show what they move:** blue rings on those knobs in Edit.
+* **The playheads line up with what you hear** (they allow for the audio latency).
+* A knob's name can be dragged too: a bigger target, for touch above all.
+* `docs/BETA-TEST.md`: a ready protocol for a small test with the Creativity Support Index.
+
 ### Ownership, A/B, and a sturdier core
 
 * **Lock a drum** (the padlock by its name on the drums page): it keeps the groove it

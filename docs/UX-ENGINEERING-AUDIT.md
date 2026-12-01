@@ -77,12 +77,29 @@ Collected for this audit; P = peer-reviewed or a standard, W = practitioner evid
 - **Sequencer practice**: Elektron users love parameter locks and trig conditions, and want locked steps visibly marked and multi-step editing (forum evidence) [W].
 - **Measure it**: the Creativity Support Index for beta tests (Cherry & Latulipe, TOCHI 2014) [P].
 
-## 5. Roadmap (open items, by value)
+## 5. Roadmap
 
-1. **Alternatives, not rerolls**: Dice per drum or section offering 3-4 variations to audition and pick (Louie 2020).
-2. **Split `PluginEditor.cpp` by page** (cleanup round, no new features).
-3. **Playhead latency compensation**: draw the playhead the output latency late, so lights match what is heard (standalone knows its device latency).
-4. **Bold vs safe chord suggestions** and "adapt the neighbours" in the progression (ChordRipple).
-5. **Tablet targets**: at least 44 pt hit areas for steps and small knobs in the Android layout.
-6. **Show macro effects** on the knobs they move (like the lane rings).
-7. **A beta test with the Creativity Support Index**, 3-5 users, after the next release.
+Done since the audit (Dec 2026):
+
+1. **Alternatives, not rerolls**: Dice opens four takes on its section to switch
+   between while it plays, with a Near..Far distance, New, Use and Back (Louie 2020;
+   Zhou 2021).
+2. **`PluginEditor.cpp` split by page** (a cleanup round, no behaviour change): chords,
+   Circles, arps, sound and FX pages in their own files, the layout grid in
+   `EditorLayout.h`.
+3. **Playheads allow for latency**: they show the heard position (the block start
+   minus a buffer, plus the device's output latency in the standalone app).
+4. **Bold and safe chord suggestions**: the style's usual moves ringed, up to three
+   bolder ones (sharing notes, further away) dashed with a spark; "Fit the neighbours"
+   in a slot's menu (ChordRipple).
+5. **Touch targets**: a knob's name can be dragged too, which roughly doubles its
+   target. A tablet layout with 44 pt targets throughout (timeline rows above all) is
+   still open: it needs its own layout.
+6. **Macro effects shown**: Busy, Loose and Wild ring the knobs they move.
+7. **Beta test with the Creativity Support Index**: the protocol is in
+   `docs/BETA-TEST.md`; running it needs 3-5 people.
+
+Also: arp and stab triggers can be pre (as before) or post mute/solo.
+
+Still open: the tablet layout (5), juxtaposing two patterns side by side (UX 14), host
+sync status at a glance (UX 6), splitting `paint` and `resized` by page.

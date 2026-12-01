@@ -19,6 +19,11 @@ target_sources(Gristo PRIVATE
     Source/Parameters.cpp
     Source/Presets.cpp
     Source/PluginEditor.cpp
+    Source/EditorArps.cpp
+    Source/EditorChords.cpp
+    Source/EditorCircles.cpp
+    Source/EditorFxPages.cpp
+    Source/EditorSound.cpp
     Source/PluginProcessor.cpp
     Source/Widgets.cpp)
 
