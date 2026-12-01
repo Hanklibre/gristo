@@ -663,3 +663,24 @@ TEST("lock: a locked drum keeps its ring whatever the map, Fill and Chaos do; th
     p.pattern.locked[Snare] = false;
     CHECK(snare(0.1f, 0.1f, 0.9f, 0.0f) != snare(0.9f, 0.7f, 0.2f, 0.0f));
 }
+
+TEST("triggers: muted drums still step the arps and stabs (pre), or stop (post mute/solo)")
+{
+    EngineParams p;
+    p.pattern.fill = { 0.9f, 0.9f, 0.0f, 0.0f, 0.0f, 0.0f };
+    p.arps[0].enabled = true;
+    p.arps[0].mode = ArpMode::Generate;
+    p.arps[0].triggers[Kick] = true;
+    p.chords.enabled = true;
+    p.chords.play = ChordPlay::Stabs;
+    p.chords.stabTriggers = { false, true, false, false, false, false };
+    p.partMute[Kick] = p.partMute[Snare] = true;
+    auto count = [&](int voice) {
+        const auto ons = noteOns(render(p, 256, 48000 * 8));
+        return std::count_if(ons.begin(), ons.end(), [voice](const AbsEvent& e) { return e.voice == voice; });
+    };
+    CHECK(count(kArpVoiceBase) > 4 && count(kChordVoice) > 4); // pre: as written
+    p.arps[0].triggersFollowMute = true;
+    p.chords.stabsFollowMute = true;
+    CHECK(count(kArpVoiceBase) == 0 && count(kChordVoice) == 0); // post: silent drums step nothing
+}

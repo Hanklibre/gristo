@@ -58,6 +58,9 @@ struct ArpParams
 {
     bool enabled = false;
     std::array<bool, kNumVoices> triggers {}; // drum voices that step the arp
+    // Post mute/solo: a drum that is muted (or silent under another part's solo) stops
+    // stepping the arp. Off (pre): the arp follows the drums as written, heard or not.
+    bool triggersFollowMute = false;
     ArpMode mode = ArpMode::Arp;
     int resetBars = 4;                        // 1, 2, 4, 8 or 16
     int divide = 1;                           // the arp steps on every Nth trigger hit

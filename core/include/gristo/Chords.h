@@ -83,6 +83,7 @@ struct ChordParams
 
     ChordPlay play = ChordPlay::Held;
     std::array<bool, kNumVoices> stabTriggers { false, true, false, false, false, false };
+    bool stabsFollowMute = false; // post mute/solo: a muted drum stops triggering stabs (see ArpParams)
     float stabGateSteps = 2.0f;
     int stabEvery = 1;      // Stabs: only every Nth trigger hit (counted from each bar's start)
     float stabChance = 1.0f; // Stabs: chance of each stab to play

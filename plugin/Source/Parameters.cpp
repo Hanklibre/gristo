@@ -514,6 +514,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         juce::StringArray { "Loop as it is", "Hold to the bar", "Restart every bar", "Restart every 2 bars", "Restart every 4 bars", "Restart every 8 bars" }, 1));
     for (int v = 0; v < kNumVoices; ++v)
         layout.add(boolParam(voiceId(voiceLock, v), juce::String(voiceName(v)) + " Lock", false));
+    for (int a = 0; a < kNumArps; ++a)
+        layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { laneId(arpTrigMute, a), kVersion },
+                                                                "Arp " + juce::String(a + 1) + " Triggers", juce::StringArray { "Pre mute/solo", "Post mute/solo" }, 0));
+    layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { chordStabMute, kVersion }, "Chord Stab Triggers",
+                                                            juce::StringArray { "Pre mute/solo", "Post mute/solo" }, 0));
     return layout;
 }
 
@@ -611,6 +616,7 @@ EngineParams readEngineParams(const juce::AudioProcessorValueTreeState& s, const
         ap.probability = load(s, laneId(arpProbability, a));
         ap.probabilityRandom = load(s, laneId(arpProbabilityRandom, a));
         ap.followChords = load(s, laneId(arpFollow, a)) > 0.5f;
+        ap.triggersFollowMute = load(s, laneId(arpTrigMute, a)) > 0.5f;
         const float lo = load(s, laneId(arpVelMin, a)) / 127.0f;
         const float hi = load(s, laneId(arpVelMax, a)) / 127.0f;
         ap.velMin = std::min(lo, hi);
@@ -669,6 +675,7 @@ EngineParams readEngineParams(const juce::AudioProcessorValueTreeState& s, const
         c.velMax = std::max(lo, hi);
     }
     c.shift = static_cast<int>(load(s, chordShift));
+    c.stabsFollowMute = load(s, chordStabMute) > 0.5f;
     if (edits != nullptr)
         for (int v = 0; v < kNumVoices; ++v)
             for (int k = 0; k < kPatternSteps; ++k)

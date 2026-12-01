@@ -74,7 +74,7 @@ bool Engine::arpTrigger(int arp, std::int64_t step, double bpm, HitInfo& best, d
     earliest = std::numeric_limits<double>::infinity();
     for (int v = 0; v < kNumVoices; ++v)
     {
-        if (!ap.triggers[static_cast<size_t>(v)])
+        if (!ap.triggers[static_cast<size_t>(v)] || (ap.triggersFollowMute && params_.partMute[static_cast<size_t>(v)]))
             continue;
         HitInfo h = describe(step, v, bpm, true);
         earliest = std::min(earliest, h.timeBeats);
@@ -412,7 +412,7 @@ bool Engine::stabHit(std::int64_t step, double bpm, HitInfo& best, double& earli
     earliest = std::numeric_limits<double>::infinity();
     for (int v = 0; v < kNumVoices; ++v)
     {
-        if (!cp.stabTriggers[static_cast<size_t>(v)])
+        if (!cp.stabTriggers[static_cast<size_t>(v)] || (cp.stabsFollowMute && params_.partMute[static_cast<size_t>(v)]))
             continue;
         const HitInfo h = describe(step, v, bpm, true);
         earliest = std::min(earliest, h.timeBeats);
