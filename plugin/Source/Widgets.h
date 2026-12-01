@@ -100,6 +100,8 @@ public:
         }
         if (onContextMenu)
             startTimer(600);
+        // Shift: fine adjustment (four times the travel for the same change).
+        setMouseDragSensitivity(e.mods.isShiftDown() ? 1000 : 250);
         juce::Slider::mouseDown(e);
     }
     void mouseDrag(const juce::MouseEvent& e) override
@@ -281,6 +283,26 @@ private:
     int insertionAt(float x) const;
     float resizeScale_ = 1.0f;
     static constexpr float kMinSlot = 30.0f, kPlusSlot = 36.0f;
+};
+
+// A small padlock (closed: locked).
+void drawPadlock(juce::Graphics& g, juce::Rectangle<float> area, bool closed, juce::Colour colour);
+
+// A drum's Lock: a padlock that shows its Lock parameter; a click asks to toggle it
+// (the editor first captures the groove the drum plays, then locks it).
+class LockToggle : public juce::Component
+{
+public:
+    LockToggle(juce::RangedAudioParameter& parameter, juce::Colour colour);
+    std::function<void(bool lock)> onToggle;
+    void paint(juce::Graphics&) override;
+    void mouseDown(const juce::MouseEvent&) override;
+    bool locked() const { return locked_; }
+
+private:
+    juce::ParameterAttachment attachment_;
+    juce::Colour colour_;
+    bool locked_ = false;
 };
 
 // A row of choices as chips (Steps 5 6 8 12 16 24 32, Rate /1 /2 /3 /4): the one in
@@ -523,6 +545,7 @@ public:
 
 private:
     int loopStepOf(int voice, std::int64_t step) const; // -1: off the drum's clock
+    bool ringEdits(int voice) const; // locked, or Circles: clicks edit the drum's ring
     GristoProcessor& processor_;
     std::vector<GristoProcessor::NoteSpan> spans_;
     // Drum step editing: the cell under the mouse, and what a drag paints.

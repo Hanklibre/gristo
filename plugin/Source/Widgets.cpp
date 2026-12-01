@@ -1292,7 +1292,13 @@ void HarmonyPad::setSuggestions(const std::vector<float>& weights)
 
 void HarmonyPad::update(const gristo::ChordParams& params, int playing)
 {
+    // Repaint only when something drawn changed (it is polled at the UI rate).
+    const bool same = playing == playing_ && params.progression == params_.progression && params.mode == params_.mode && params.key == params_.key
+                      && params.minor == params_.minor && params.enabled == params_.enabled && params.homeX == params_.homeX
+                      && params.homeY == params_.homeY && params.lowestNote == params_.lowestNote;
     params_ = params;
+    if (same)
+        return;
     if (playing != playing_)
     {
         if (playing_ >= 0)
@@ -1393,6 +1399,28 @@ void HarmonyPad::paint(juce::Graphics& g)
             g.setFont(juce::FontOptions(area.getWidth() < 34.0f ? 9.5f : 11.0f, juce::Font::bold));
             g.drawFittedText(Chords::name(params_, cell), area.reduced(1.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.55f);
         }
+    // The progression as a path across the map: where it walks, in order (and back to the start).
+    if (params_.mode == HarmonyMode::Progression)
+    {
+        const int n = Chords::progressionLength(params_);
+        if (n > 1)
+        {
+            juce::Path path;
+            for (int k = 0; k <= n; ++k)
+            {
+                const auto c = cellArea(Chords::cellFromCode(params_.progression[static_cast<size_t>(k % n)])).getCentre();
+                if (k == 0)
+                    path.startNewSubPath(c);
+                else
+                    path.lineTo(c);
+            }
+            g.setColour(colours::accent.withAlpha(0.32f));
+            g.strokePath(path, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            const auto first = cellArea(Chords::cellFromCode(params_.progression[0])).getCentre();
+            g.setColour(colours::accent.withAlpha(0.6f));
+            g.fillEllipse(first.x - 3.5f, first.y - 3.5f, 7.0f, 7.0f); // where it starts
+        }
+    }
     g.setColour(colours::dim);
     g.setFont(juce::FontOptions(10.0f));
     g.drawText("darker", 6, getHeight() - 14, 60, 12, juce::Justification::bottomLeft);
@@ -2045,6 +2073,48 @@ void CircleView::mouseUp(const juce::MouseEvent&)
 }
 
 // ---------------------------------------------------------------------------------
+// Lock
+
+void drawPadlock(juce::Graphics& g, juce::Rectangle<float> area, bool closed, juce::Colour colour)
+{
+    const float s = std::min(area.getWidth(), area.getHeight());
+    const auto box = juce::Rectangle<float>(s, s).withCentre(area.getCentre());
+    const auto body = box.withTrimmedTop(s * 0.45f).reduced(s * 0.12f, 0.0f);
+    juce::Path shackle;
+    const float r = body.getWidth() * 0.32f;
+    const float cx = closed ? body.getCentreX() : body.getCentreX() + r * 0.9f;
+    shackle.startNewSubPath(cx - r, body.getY());
+    shackle.lineTo(cx - r, body.getY() - s * 0.16f);
+    shackle.addCentredArc(cx, body.getY() - s * 0.16f, r, r, 0.0f, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi);
+    shackle.lineTo(cx + r, closed ? body.getY() : body.getY() - s * 0.12f);
+    g.setColour(colour);
+    g.strokePath(shackle, juce::PathStrokeType(std::max(1.2f, s * 0.1f)));
+    if (closed)
+        g.fillRoundedRectangle(body, s * 0.08f);
+    else
+        g.drawRoundedRectangle(body, s * 0.08f, std::max(1.0f, s * 0.08f));
+}
+
+LockToggle::LockToggle(juce::RangedAudioParameter& parameter, juce::Colour colour)
+    : attachment_(parameter, [this](float v) { locked_ = v > 0.5f; repaint(); }), colour_(colour)
+{
+    attachment_.sendInitialUpdate();
+    setMouseCursor(juce::MouseCursor::PointingHandCursor);
+}
+
+void LockToggle::paint(juce::Graphics& g)
+{
+    drawPadlock(g, getLocalBounds().toFloat().reduced(1.0f), locked_,
+                locked_ ? colour_ : colours::dim.withAlpha(isMouseOver() ? 0.9f : 0.45f));
+}
+
+void LockToggle::mouseDown(const juce::MouseEvent&)
+{
+    if (onToggle)
+        onToggle(!locked_);
+}
+
+// ---------------------------------------------------------------------------------
 // Chips, steppers, the ring list and the step lane
 
 void ChipRow::setCurrent(int value)
@@ -2448,6 +2518,18 @@ void TimelineView::mouseDown(const juce::MouseEvent& e)
     const int loopStep = loopStepOf(voice, step);
     if (loopStep < 0)
         return;
+    if (ringEdits(voice)) // a locked drum, or Circles: the click sets or clears the ring's step
+    {
+        auto s = gristo::decodeCircleStep(processor_.circleStep(voice, loopStep));
+        s.on = e.mods.isPopupMenu() ? false : !s.on;
+        dragEdit_ = s.on ? 11 : 10; // 10 / 11: clear / set ring steps while dragging
+        processor_.setCircleStep(voice, loopStep, gristo::encodeCircleStep(s));
+        dragVoice_ = voice;
+        dragStep_ = loopStep;
+        stale_ = true;
+        renderedAt_ = 0;
+        return;
+    }
     const int current = processor_.stepEdit(voice, loopStep);
     if (e.mods.isPopupMenu())
         dragEdit_ = 0;
@@ -2472,9 +2554,23 @@ void TimelineView::mouseDrag(const juce::MouseEvent& e)
     if (loopStep < 0 || loopStep == dragStep_)
         return;
     dragStep_ = loopStep;
-    processor_.setStepEdit(voice, loopStep, dragEdit_);
+    if (dragEdit_ >= 10)
+    {
+        auto s = gristo::decodeCircleStep(processor_.circleStep(voice, loopStep));
+        s.on = dragEdit_ == 11;
+        processor_.setCircleStep(voice, loopStep, gristo::encodeCircleStep(s));
+    }
+    else
+        processor_.setStepEdit(voice, loopStep, dragEdit_);
     stale_ = true;
     renderedAt_ = 0;
+}
+
+bool TimelineView::ringEdits(int voice) const
+{
+    return voice >= 0 && voice < gristo::kNumVoices
+           && (processor_.state.getRawParameterValue(p::patternMode)->load() > 0.5f
+               || processor_.state.getRawParameterValue(p::voiceId(p::voiceLock, voice))->load() > 0.5f);
 }
 
 int TimelineView::loopStepOf(int voice, std::int64_t step) const
@@ -2508,6 +2604,8 @@ void TimelineView::paint(juce::Graphics& g)
         g.setColour(part == selectedPart_ ? colourOf(part) : colours::dim);
         g.setFont(juce::FontOptions(std::min(10.5f, rowH + 1.5f)));
         g.drawText(partName(part), juce::Rectangle<float>(area.getX(), row.getY(), kLabelWidth - 6.0f, rowH), juce::Justification::centredRight);
+        if (part < kNumVoices && ringEdits(part)) // a locked drum (or Circles): it plays its ring
+            drawPadlock(g, juce::Rectangle<float>(area.getX() + 2.0f, row.getY(), rowH, rowH), true, colourOf(part).withAlpha(0.8f));
         if (part == kNumVoices || part == kChordVoice)
         {
             g.setColour(colours::outline.withAlpha(0.6f));
@@ -2544,7 +2642,7 @@ void TimelineView::paint(juce::Graphics& g)
         for (int s = 0; s < steps; ++s)
         {
             const int loopStep = loopStepOf(v, first + s);
-            const int edit = loopStep < 0 ? 0 : processor_.stepEdit(v, loopStep);
+            const int edit = loopStep < 0 || ringEdits(v) ? 0 : processor_.stepEdit(v, loopStep);
             if (edit == 0)
                 continue;
             const float x = grid.getX() + grid.getWidth() * static_cast<float>(s) / static_cast<float>(steps);

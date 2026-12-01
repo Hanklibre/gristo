@@ -1,0 +1,88 @@
+# Gristo: UX and engineering audit
+
+Audited 1 Dec 2026 against "Gristo – UX & Engineering Checklist" (Sebastian Nykvist, Dec 2026)
+and a research digest of music-tool UX (section 4). Status: **Pass**, **Partial**, **Fail**,
+with the evidence in the code. "Now" marks what this round changed.
+
+## 1. TL;DR moves
+
+| Move | Status | Evidence |
+| --- | --- | --- |
+| Lock and override per lane | **Pass (now)** | Per-step hand edits (timeline) already existed. **Now:** a padlock per drum (drums page). Locking keeps the groove the drum plays now (it becomes the drum's ring, with its dynamics); map, Fill and Chaos no longer change it. The timeline edits a locked drum's ring directly. Shown on the drums page and in the timeline. `PatternParams::locked`, test "lock: a locked drum keeps its ring". |
+| Snapshots, A/B, unlimited undo | **Pass (now)** | 8 scenes (stored, chained, morphable), 64-step undo/redo of everything musical incl. lanes, steps and rings. **Now:** A/B (next to the scenes): two versions to switch between; B starts as a copy of A. |
+| Pattern updates live as the map moves | **Pass** | The timeline is drawn from a preview engine every frame; **now** a hover card on the map shows the groove under the pointer before you move there. |
+| Pure, deterministic engine behind a narrow interface | **Pass** | `core/` has no JUCE and no clocks; `Engine::setParams` + `process`. Randomness only through `rnd::hash(seed, ...)`. **Now:** golden tests pin the output (`tests/GoldenTests.cpp`). |
+| Real-time safety on the audio thread | **Pass (now)** | No locks or I/O in `processBlock`; event buffers reserved. **Now:** the parameter-id cache was per thread, so the audio thread allocated ids on its first reads; it is now filled on the message thread and frozen, and a test checks the audio path builds no id. |
+
+## 2. UX checklist
+
+| # | Principle | Status | Evidence / change |
+| --- | --- | --- | --- |
+| 1 | Ownership | Pass (now) | Hand step edits, the Circles rings, and now per-drum Lock. |
+| 2 | Steering, not rerolling | Pass | Mutate "by N %" (variation distance), Variation, Dice per section with Keep (lock a section against Dice). |
+| 3 | Meaningful map | Pass (now) | The map interpolates between neighbouring grooves; **now** the grooves are named on it, the four directions sit around it, and a hover card shows the pattern at any point. |
+| 4 | Dosable randomness | Pass | Chaos, the Random amounts and Wild are continuous; 0 is fully deterministic. Seeds are saved. |
+| 5 | Direct manipulation | Pass | Every control redraws the timeline at once (30 Hz); steps are clicked in the timeline itself. |
+| 6 | Visibility of status | Pass (now) | Playhead, the part playing, lanes routed (rings on knobs), Edit / Play mode, Pattern mode, scene in use, **now** lock state (padlocks) and A/B side. Not yet: host sync status (follows host vs free run is shown by Play only). |
+| 7 | Reversibility | Pass (now) | Undo/redo (64), scenes, **now** A/B. |
+| 8 | Conventions | Pass (now) | Mouse wheel, drag-to-DAW MIDI, MIDI learn (right-click a knob). **Now:** double-click resets every knob to its default, Shift-drag gives fine control, and the hover help names both. |
+| 9 | Progressive disclosure | Pass | The Play screen has the pads and five big knobs; Edit opens each part's detail. |
+| 10 | No hidden modes | Partial | Edit/Play and Map/Circles are visible switches. The harmony's "Played by" changes what clicking the map does (Wander moves home; Progression auditions): shown by the strip and the help line, but it is a mode. |
+| 11 | Fitts's law | Partial | Main knobs are large; small knobs are 44x32 px and Circles steps get small at 32 steps. Tablet targets (44 pt) not met everywhere yet. |
+| 12 | Low viscosity | Pass | One click sets or clears a hit (timeline, rings, step lane); drag paints several. |
+| 13 | No hidden dependencies | Partial | Lanes show their routes as rings on knobs; the macros (Busy, Loose, Wild) move several parameters by design and say so in their help, but the moved knobs don't show it. |
+| 14 | Juxtaposability | Partial (now) | A/B lets two versions be heard in turn; nothing is shown side by side yet. |
+| 15 | Liveness | Pass | Settings apply at the next 16th; chord auditions sound on the next block, also while stopped. |
+| 16 | Accessibility | Pass (now) | UI scales 70-125 %. **Now:** the six drum colours are all different (Perc 1 and 2 repeated the kick's and snare's), every drum also has its name; the faint text colour raised to 3.7:1 on the panels (WCAG 1.4.11). Text: 14.9:1, secondary text 5.1:1. |
+| 17 | Automation | Pass | Every musical setting is a host parameter; MIDI learn on any knob; fixed controller maps (docs/CONTROLLERS.md). |
+
+## 3. Engineering checklist
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Deep modules | Pass | `Engine`, `PatternGenerator`, `SoundEngine`: small interfaces, deep insides. |
+| Information hiding | Pass | Only `core/` knows how the map interpolates; the UI asks the engine (preview engine) and never reimplements it. |
+| Separate the layers | Partial | core / sound / plugin are separate libraries with inward dependencies. The UI layer is one large file (`PluginEditor.cpp`, ~3,800 lines): it should be split by page. |
+| Define errors out of existence | Pass | The parameter readers clamp at the boundary (`jlimit` in `readEngineParams`), so the engine needs no checks. |
+| Pull complexity downward | Pass | Polymeter, clock dividers, locks, progression resets live in the engine. |
+| Comments say why | Pass | Comments carry the musical intent throughout. |
+| Good names | Pass | `fill`, `lane`, `accent`, `ring`... |
+| Design it twice / regular cleanup | Partial | Done for the larger features (Circles, progression timing); a cleanup-only round is due (see roadmap). |
+| CLAUDE.md | Pass (now) | Added: layers, the real-time and parameter rules, how to build and check. |
+| Real-time-safe audio thread | Pass (now) | See section 1. |
+| Lock-free UI <-> engine | Pass | Atomic parameters and stores; display values through atomics; the UI never reads the live engine. |
+| Sample-accurate timing | Pass | Events carry sample offsets from the host's PPQ; tests check block-size independence. |
+| Transport edge cases | Pass | Loop wraparound and jumps resync; note-offs flushed on stop; tested. |
+| Parameter management | Pass | One APVTS; ids never renamed; new ones only appended; routes and scenes also stored by name. |
+| State save/restore | Pass | `stateVersion`; lanes, steps, rings, scenes saved; older states load. |
+| Deterministic randomness | Pass | Seeds in state; reloads play the same. |
+| Smoothing and quantisation | Pass | Changes apply at step boundaries; sound parameters glide. |
+| UI performance | Pass (now) | 30 Hz timer; **now** the harmony map repaints only when what it shows changes. |
+| Validation | Pass | pluginval strictness 10 on every round; testing in a second DAW (e.g. Reaper) is left to you. |
+| Tests | Pass (now) | 139 core and 33 plugin tests: engine, sound, state round trips, a parameter fuzz; **now** golden patterns. |
+
+## 4. Research digest (beyond the checklist)
+
+Collected for this audit; P = peer-reviewed or a standard, W = practitioner evidence.
+
+- **Fast edit-then-listen loops sustain flow** even when editing isn't real-time (Nash & Blackwell, NIME 2012) [P]. Gristo applies edits at the next 16th.
+- **Steering beats one-shot generation**: per-voice or per-region regenerate, a few (3-4) alternatives rather than a flood (Louie et al., CHI 2020) [P]; tools should be decomposable and steerable (Huang et al., ISMIR 2020) [P]; ownership grows when output depends on the musician's own input (Krol et al., 2025) [P].
+- **A user-set explore/exploit dial** improves engagement (Zhou et al., IUI 2021) [P]: Gristo's Mutate amount is one.
+- **Previews and side-by-side alternatives** let people explore more, faster (Terry & Mynatt, UIST 2002; Hartmann et al., UIST 2008) [P]; linear undo supports variation poorly, so treat scenes as branches (Terry & Mynatt 2002) [P].
+- **Harmony as geometry**: chords on a grid of thirds/fifths, a progression as a path (Holland's Harmony Space, 1989-2013) [P]: Gristo's harmony map **now** draws the path. Suggesting adventurous chords next to typical ones helped novices write more novel progressions (Huang et al., IUI 2016, ChordRipple) [P]: Gristo's style suggestions are a first step.
+- **Contrast and colour**: WCAG 2.2 (4.5:1 text, 3:1 controls, never colour alone) [standard]; about 8 % of men have a colour-vision deficiency (Okabe & Ito 2002) [P].
+- **Touch targets** 44 pt (Apple) / 48 dp (Google) for the tablet build [standard].
+- **Learnability**: hover help that names the shortcut increases adoption (Grossman et al., CHI 2007) [P]; short video tooltips help retention (Grossman & Fitzmaurice, CHI 2010) [P]; hiding advanced features helps novices (Carroll & Carrithers 1984) [P].
+- **Feedback timing**: 100 ms feels instant (Card, Moran & Newell; Nielsen) [P]; audio-visual sync detection about 45 ms audio-leading, 125 ms lagging (ITU-R BT.1359) [standard]; musicians notice 20 ms latency and jitter (Jack et al. 2018) [P].
+- **Sequencer practice**: Elektron users love parameter locks and trig conditions, and want locked steps visibly marked and multi-step editing (forum evidence) [W].
+- **Measure it**: the Creativity Support Index for beta tests (Cherry & Latulipe, TOCHI 2014) [P].
+
+## 5. Roadmap (open items, by value)
+
+1. **Alternatives, not rerolls**: Dice per drum or section offering 3-4 variations to audition and pick (Louie 2020).
+2. **Split `PluginEditor.cpp` by page** (cleanup round, no new features).
+3. **Playhead latency compensation**: draw the playhead the output latency late, so lights match what is heard (standalone knows its device latency).
+4. **Bold vs safe chord suggestions** and "adapt the neighbours" in the progression (ChordRipple).
+5. **Tablet targets**: at least 44 pt hit areas for steps and small knobs in the Android layout.
+6. **Show macro effects** on the knobs they move (like the lane rings).
+7. **A beta test with the Creativity Support Index**, 3-5 users, after the next release.

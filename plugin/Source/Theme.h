@@ -16,7 +16,7 @@ inline const juce::Colour surface { 0xff1f2126 };    // controls: buttons, menus
 inline const juce::Colour outline { 0xff2a2c33 };    // hairlines and knob tracks
 inline const juce::Colour text { 0xffedeae3 };
 inline const juce::Colour dim { 0xff8b8880 };
-inline const juce::Colour faint { 0xff57554f };
+inline const juce::Colour faint { 0xff75726b }; // at least 3:1 on the panels (WCAG 1.4.11)
 inline const juce::Colour accent { 0xfff3b34c };
 inline const juce::Colour hot { 0xffef6a4c };
 inline const juce::Colour cool { 0xff4f6fa6 };
@@ -27,8 +27,10 @@ inline const juce::Colour random { 0xff6cc4b4 }; // Beads-style random amounts
 inline juce::Font titleFont() { return juce::Font(juce::FontOptions(10.5f, juce::Font::bold)).withExtraKerningFactor(0.09f); }
 
 inline const juce::Colour voiceColours[gristo::kNumVoices] = {
+    // Six different colours (the percussion no longer repeats the kick's and the
+    // snare's), and every drum also has its name and its place, never colour alone.
     juce::Colour(0xffe8553b), juce::Colour(0xfff08a3a), juce::Colour(0xffefe6d2),
-    juce::Colour(0xffc9b458), juce::Colour(0xfff08a3a), juce::Colour(0xffe8553b),
+    juce::Colour(0xffc9b458), juce::Colour(0xff7fb3d5), juce::Colour(0xffc792b8),
 };
 
 // Modulation lane colours (rings on knobs use the colour of the lane driving them).

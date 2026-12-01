@@ -225,6 +225,7 @@ inline const juce::String chordRestrike = "chRestrike";
 inline const juce::String chordProgression = "chProg"; // per slot (0..15): a cell code, -1 = empty
 inline const juce::String patternMode = "patMode"; // Map or Circles
 inline const juce::String chordReset = "chReset";    // the progression's way back to the 1
+inline const juce::String voiceLock = "lock";        // per drum: keeps its groove (plays its ring)
 inline const juce::String chordProgBeats = "chProgBeats"; // per slot: its length in quarters, 0 = the chord length
 constexpr int kLegacyProgressionSlots = 8; // the first eight slots sit where they always did in the layout
 inline const int kChordPushSteps[] = { 0, 1, 2, 4, -1, -2, -4 }; // On the 1, early 1/16, 1/8, 1/4, late 1/16, 1/8, 1/4
@@ -245,6 +246,10 @@ inline const juce::String macroAmount = "macAmt";
 juce::String sourceTargetId(int source, int slot); // source: lane 0..3, then macro 0..7
 juce::String sourceAmountId(int source, int slot);
 juce::String laneId(const juce::String& base, int lane);
+// After the first processor has read every parameter once: the id cache stops growing,
+// so reading it from the audio thread never allocates.
+void freezeIdCache();
+int idCacheMissCount(); // ids built since the freeze (none should come from the audio thread)
 juce::String slotId(const juce::String& base, int lane, int slot);
 
 // Drawn lane curves live outside the parameter tree (they are not automatable):

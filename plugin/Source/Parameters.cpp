@@ -1,5 +1,6 @@
 #include "Parameters.h"
 
+#include <atomic>
 #include <map>
 #include <mutex>
 
@@ -21,17 +22,37 @@ struct IdKey
     }
 };
 
+// Parameter ids like "fill3" or "synTone2_5", built once. The cache is filled on the
+// message thread while the processor is built (which reads every parameter the audio
+// thread reads), then frozen: from then on it is only read, from any thread, so the
+// audio thread never allocates for an id. A miss after that builds the id without
+// keeping it (only the editor's rarely used ids can miss).
+std::map<IdKey, juce::String>& idCache()
+{
+    static std::map<IdKey, juce::String> cache;
+    return cache;
+}
+std::atomic<bool> idCacheFrozen { false };
+std::atomic<int> idCacheMisses { 0 }; // ids built after the freeze (tests check the audio path has none)
+
 juce::String cachedId(const juce::String& base, int a, int b)
 {
-    thread_local std::map<IdKey, juce::String> cache;
+    auto& cache = idCache();
     IdKey key { base, a, b };
-    auto it = cache.find(key);
-    if (it == cache.end())
-        it = cache.emplace(key, b < 0 ? base + juce::String(a) : base + juce::String(a) + "_" + juce::String(b)).first;
-    return it->second; // a reference-counted copy: no allocation
+    if (const auto it = cache.find(key); it != cache.end())
+        return it->second; // a reference-counted copy: no allocation
+    juce::String id = b < 0 ? base + juce::String(a) : base + juce::String(a) + "_" + juce::String(b);
+    if (!idCacheFrozen.load(std::memory_order_acquire))
+        cache.emplace(key, id);
+    else
+        idCacheMisses.fetch_add(1, std::memory_order_relaxed);
+    return id;
 }
 
 } // namespace
+
+void freezeIdCache() { idCacheFrozen.store(true, std::memory_order_release); }
+int idCacheMissCount() { return idCacheMisses.load(std::memory_order_relaxed); }
 
 juce::String voiceId(const juce::String& base, int voice) { return cachedId(base, voice, -1); }
 juce::String laneId(const juce::String& base, int lane) { return cachedId(base, lane, -1); }
@@ -491,6 +512,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                                                             juce::StringArray { "Map", "Circles" }, 0));
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { chordReset, kVersion }, "Chord Progression Reset",
         juce::StringArray { "Loop as it is", "Hold to the bar", "Restart every bar", "Restart every 2 bars", "Restart every 4 bars", "Restart every 8 bars" }, 1));
+    for (int v = 0; v < kNumVoices; ++v)
+        layout.add(boolParam(voiceId(voiceLock, v), juce::String(voiceName(v)) + " Lock", false));
     return layout;
 }
 
@@ -652,6 +675,8 @@ EngineParams readEngineParams(const juce::AudioProcessorValueTreeState& s, const
                 p.pattern.edits[static_cast<size_t>(v)][static_cast<size_t>(k)]
                     = static_cast<std::int8_t>(juce::jlimit(0, 2, (*edits)[static_cast<size_t>(v * kPatternSteps + k)].load(std::memory_order_relaxed)));
     p.pattern.mode = load(s, patternMode) > 0.5f ? PatternMode::Circles : PatternMode::Map;
+    for (int v = 0; v < kNumVoices; ++v)
+        p.pattern.locked[static_cast<size_t>(v)] = load(s, voiceId(voiceLock, v)) > 0.5f;
     if (circles != nullptr)
         for (int v = 0; v < kNumVoices; ++v)
             for (int k = 0; k < kPatternSteps; ++k)

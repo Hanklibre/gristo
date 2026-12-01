@@ -44,6 +44,10 @@ GristoProcessor::GristoProcessor()
         if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(param))
             state.addParameterListener(withId->paramID, this);
     lastSnapshot_ = presets.captureSnapshot();
+    auditionNotes_.reserve(64);
+    // Every id the audio thread reads is now in the cache: it stops growing (see freezeIdCache).
+    refreshSettings();
+    p::freezeIdCache();
     startTimerHz(100);
 }
 
@@ -1310,6 +1314,18 @@ void GristoProcessor::undo()
     undo_.pop_back();
     presets.applySnapshot(lastSnapshot_);
     lastSnapshot_ = presets.captureSnapshot(); // exactly what the parameters hold now
+}
+
+void GristoProcessor::switchAB(int side)
+{
+    side = juce::jlimit(0, 1, side);
+    if (side == abSide_)
+        return;
+    ab_[abSide_] = presets.captureSnapshot();
+    if (ab_[side].values.empty())
+        ab_[side] = ab_[abSide_];
+    abSide_ = side;
+    presets.applySnapshot(ab_[side]);
 }
 
 void GristoProcessor::redo()

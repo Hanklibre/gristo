@@ -1114,3 +1114,37 @@ TEST("plugin: a style progression plays through while stopped; the progression's
     play(*proc, 400); // both done, the tail gone
     CHECK(play(*proc, 200).peak < first.peak * 0.5f);
 }
+
+TEST("plugin: the audio thread's parameter reads never build an id (no allocation)")
+{
+    auto proc = makeProcessor();
+    juce::Random random(7);
+    randomise(*proc, random);
+    setParam(*proc, p::freeRun, 1.0f);
+    const int before = p::idCacheMissCount();
+    for (int i = 0; i < 20; ++i) // every block sees changed parameters: all of them are read again
+    {
+        randomise(*proc, random);
+        const int afterRandomise = p::idCacheMissCount();
+        play(*proc, 4);
+        CHECK_MSG(p::idCacheMissCount() == afterRandomise, p::idCacheMissCount() - afterRandomise << " ids built while playing");
+    }
+    juce::ignoreUnused(before);
+}
+
+TEST("plugin: A/B keeps two versions to compare; a drum's Lock reaches the engine")
+{
+    auto proc = makeProcessor();
+    setParam(*proc, p::mapX, 0.2f);
+    proc->switchAB(1); // B starts as a copy of A
+    CHECK(proc->abSide() == 1 && std::abs(getParam(*proc, p::mapX) - 0.2f) < 1e-4f);
+    setParam(*proc, p::mapX, 0.9f);
+    proc->switchAB(0);
+    CHECK(std::abs(getParam(*proc, p::mapX) - 0.2f) < 1e-4f);
+    proc->switchAB(1);
+    CHECK(std::abs(getParam(*proc, p::mapX) - 0.9f) < 1e-4f);
+
+    setParam(*proc, p::voiceId(p::voiceLock, gristo::Snare), 1.0f);
+    const auto e = p::readEngineParams(proc->state, proc->modPoints, &proc->stepEdits, &proc->circleSteps);
+    CHECK(e.pattern.locked[gristo::Snare] && !e.pattern.locked[gristo::Kick]);
+}

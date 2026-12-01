@@ -80,6 +80,20 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
   arps), the arps on channels 1, 2 and 4 (3 is the chords) with an Out Shift each, plus the built-in
   sounds, so it makes sound straight away.
 
+### Ownership, A/B, and a sturdier core
+
+* **Lock a drum** (the padlock by its name on the drums page): it keeps the groove it
+  plays now, whatever the map, Fill and Chaos do; click its row in the timeline to
+  change its steps. Unlock and it follows the map again.
+* **A/B** (next to the scenes): two versions of everything musical; switch to compare.
+* **Knobs**: double-click resets to the default, Shift-drag for fine control.
+* **The harmony map draws the progression** as a path, from a dot where it starts.
+* **Colours**: the six drums now each have their own colour; quieter text is easier to read.
+* Under the hood: the audio thread no longer builds parameter names (no allocation
+  there), golden tests pin the grooves, and `CLAUDE.md` holds the architecture rules.
+  The audit against the UX and engineering checklist, with sources and the open items,
+  is in `docs/UX-ENGINEERING-AUDIT.md`.
+
 ### Styles on the chord chart, back to the 1, a clearer map and Circles
 
 * **Styles on the chart:** pick a style (Jazz, Neo-soul, Lo-fi, Trap, Jungle, House,

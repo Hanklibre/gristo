@@ -633,3 +633,33 @@ TEST("circles: the drums play their rings: velocity, chance, nudge, repeats, own
     p.pattern.fill.fill(0.0f);
     CHECK(noteOns(render(p, 256, static_cast<std::int64_t>(samplesPerStep * 32), bpm, sr)).empty());
 }
+
+TEST("lock: a locked drum keeps its ring whatever the map, Fill and Chaos do; the others follow the map")
+{
+    EngineParams p;
+    p.pattern.locked[Snare] = true;
+    CircleStep s;
+    s.on = true;
+    s.velocity = 90;
+    for (int k : { 4, 12, 20, 28 })
+        p.pattern.circles[Snare][static_cast<size_t>(k)] = encodeCircleStep(s);
+    const DrumMap map(defaultMapData());
+    const PatternGenerator gen(map);
+    auto snare = [&](float x, float y, float fill, float chaos) {
+        PatternParams pp = p.pattern;
+        pp.mapX = x;
+        pp.mapY = y;
+        pp.fill.fill(fill);
+        pp.chaos = chaos;
+        std::string line;
+        for (int k = 0; k < kPatternSteps; ++k)
+            line += gen.evaluate(pp, k)[Snare].on ? 'x' : '.';
+        return line;
+    };
+    const std::string locked = snare(0.1f, 0.1f, 0.9f, 0.0f);
+    CHECK(locked == "....x.......x.......x.......x...");
+    CHECK(snare(0.9f, 0.7f, 0.2f, 0.8f) == locked);
+    // Unlocked, the same moves change it.
+    p.pattern.locked[Snare] = false;
+    CHECK(snare(0.1f, 0.1f, 0.9f, 0.0f) != snare(0.9f, 0.7f, 0.2f, 0.0f));
+}

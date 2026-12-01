@@ -89,6 +89,10 @@ public:
     bool canRedo() const { return !redo_.empty(); }
     void undo();
     void redo();
+    // --- A/B: two versions to compare. Switching keeps what you have as the side you
+    // were on and brings back the other; the first time, B starts as a copy of A.
+    int abSide() const { return abSide_; }
+    void switchAB(int side);
 
     // --- Scenes: eight snapshots of everything musical. A recall waits for the next
     // bar while playing. Chain plays the stored scenes in order, each for chainBars.
@@ -216,6 +220,8 @@ private:
     void timerCallback() override; // message thread: undo history, scenes, macro CCs
     void setValue(const juce::String& id, float value);
     std::vector<Snapshot> undo_, redo_;
+    Snapshot ab_[2];
+    int abSide_ = 0;
     Snapshot lastSnapshot_;
     int historyTick_ = 0;
     std::array<Snapshot, kNumScenes> scenes_;

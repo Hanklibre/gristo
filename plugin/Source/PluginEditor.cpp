@@ -387,8 +387,10 @@ void GristoView::setHelp(juce::Component& component, const juce::String& title, 
 
 void GristoView::setHelp(Knob& knob, const juce::String& title, const juce::String& text)
 {
-    setHelp(knob.slider, title, text);
-    setHelp(knob.label, title, text);
+    // Every knob: the shortcuts, where they're seen.
+    const juce::String full = text + (text.contains("Double-click") ? juce::String() : juce::String("  (Double-click: default. Shift-drag: fine.)"));
+    setHelp(knob.slider, title, full);
+    setHelp(knob.label, title, full);
 }
 
 void GristoView::showMessage(const juce::String& title, const juce::String& text)
@@ -410,7 +412,7 @@ void GristoView::showHelpFor(juce::Component* component)
             {
                 helpTitle_ = title;
                 helpText_ = text;
-                repaint(520, 40, 760, 34);
+                repaint(586, 40, 694, 34);
                 if (onHelpChanged)
                     onHelpChanged();
             }
@@ -454,7 +456,7 @@ void GristoView::mouseDrag(const juce::MouseEvent& e)
                 processor_.setMorph(amount);
                 helpTitle_ = "Morph";
                 helpText_ = "Towards scene " + juce::String(i + 1) + ": " + juce::String(juce::roundToInt(amount * 100.0f)) + " %. Let go to keep it here.";
-                repaint(520, 40, 760, 36);
+                repaint(586, 40, 694, 36);
             }
         }
 }
@@ -487,6 +489,8 @@ void GristoView::setupKnob(Knob& k, const juce::String& paramId, const juce::Str
     k.label.setColour(juce::Label::textColourId, colours::dim);
     addAndMakeVisible(k.label);
     k.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(processor_.state, paramId, k.slider);
+    if (auto* param = processor_.state.getParameter(paramId)) // double-click: back to the default
+        k.slider.setDoubleClickReturnValue(true, param->convertFrom0to1(param->getDefaultValue()));
     learnables_[&k.slider] = ControlTarget::param(paramId);
     if (!k.slider.onContextMenu)
         k.slider.onContextMenu = [this, &k] { showKnobMenu(k.slider); };
@@ -1041,6 +1045,8 @@ void GristoView::timerCallback()
             sampleButtons_[v].setButtonText(text);
     }
     undoButton_.setEnabled(processor_.canUndo());
+    for (int side = 0; side < 2; ++side)
+        abButtons_[side].setToggleState(processor_.abSide() == side, juce::dontSendNotification);
     redoButton_.setEnabled(processor_.canRedo());
     {
         const int current = processor_.currentScene.load(), pending = processor_.pendingScene.load();
@@ -1365,6 +1371,15 @@ void GristoView::setupSoundPage()
 void GristoView::setupCirclesPage()
 {
     addAndMakeVisible(circleView_);
+    for (int v = 0; v < gristo::kNumVoices; ++v)
+    {
+        locks_[v] = std::make_unique<LockToggle>(*processor_.state.getParameter(p::voiceId(p::voiceLock, v)), voiceColours[v]);
+        locks_[v]->onToggle = [this, v](bool lock) { setLock(v, lock); };
+        addAndMakeVisible(*locks_[v]);
+        setHelp(*locks_[v], juce::String(gristo::voiceName(v)) + " lock",
+                "Keeps the groove this drum plays now, whatever the map, Fill and Chaos do: the drum is yours. "
+                "Change its steps by clicking its row in the timeline. Unlock: it follows the map again.");
+    }
     circleView_.setDragEdits(false); // the rings set and clear; the step lane draws the values
     circleView_.onStep = [this](int voice, int step, int code) {
         processor_.setCircleStep(voice, step, code);
@@ -1518,6 +1533,19 @@ void GristoView::setupCirclesPage()
         addAndMakeVisible(c);
 }
 
+void GristoView::setLock(int voice, bool lock)
+{
+    // Locking keeps the groove the drum plays now: the map's pattern becomes its ring
+    // (with its dynamics). Unlocked, it follows the map again; the ring stays for later.
+    const bool circles = processor_.state.getRawParameterValue(p::patternMode)->load() > 0.5f;
+    if (lock && !circles)
+        ringFromMap(voice);
+    setParameter(p::voiceId(p::voiceLock, voice), lock ? 1.0f : 0.0f);
+    showMessage(juce::String(gristo::voiceName(voice)) + (lock ? " locked" : " unlocked"),
+                lock ? "It keeps this groove whatever the map, Fill and Chaos do. Click its row in the timeline to change a step; Edit circles for velocities."
+                     : "It follows the map again.");
+}
+
 void GristoView::editRing(int voice, const std::function<void(std::array<gristo::CircleStep, gristo::kPatternSteps>&, int length)>& change)
 {
     if (voice < 0 || voice >= gristo::kNumVoices)
@@ -1536,6 +1564,7 @@ void GristoView::ringFromMap(int voice)
     // What the map plays for the drum over its own loop, with the map's levels as velocities.
     gristo::EngineParams params = p::readEngineParams(processor_.state, processor_.modPoints, &processor_.stepEdits, &processor_.circleSteps);
     params.pattern.mode = gristo::PatternMode::Map;
+    params.pattern.locked.fill(false); // what the map itself plays
     params.pattern.probability.fill(1.0f);
     const gristo::PatternGenerator generator(previewEngine_.map());
     const int length = std::clamp(params.pattern.length[static_cast<size_t>(voice)], 1, gristo::kPatternSteps);
@@ -1577,6 +1606,8 @@ void GristoView::applyPatternMode()
         k->label.setVisible(drums && !circles);
     }
     circleView_.setVisible(((drums || play) && circles) || big);
+    for (auto& lock : locks_)
+        lock->setVisible(drums && !circles);
     circlesButton_.setVisible((drums || play) && circles);
     patternMode_.box.setVisible(drums || play || big);
     for (auto* c : circlesPageComponents())
@@ -2516,6 +2547,20 @@ void GristoView::setupPartStrip()
 void GristoView::setupPerformance()
 {
     // Undo / redo / dice
+    for (int side = 0; side < 2; ++side)
+    {
+        auto& b = abButtons_[side];
+        b.setClickingTogglesState(false);
+        b.setColour(juce::TextButton::buttonOnColourId, colours::accent);
+        b.setColour(juce::TextButton::textColourOnId, colours::background);
+        b.onClick = [this, side] {
+            processor_.switchAB(side);
+            showMessage(side == 0 ? "A" : "B", "Compare two versions: change things on one side, switch to hear the other. "
+                                               "Each side keeps its own settings, drawn lanes and steps (B starts as a copy of A).");
+        };
+        addAndMakeVisible(b);
+        setHelp(b, side == 0 ? "A" : "B", "A/B: two versions of everything musical to compare. Switch sides to hear the difference; each keeps its own edits.");
+    }
     undoButton_.onClick = [this] { processor_.undo(); };
     redoButton_.onClick = [this] { processor_.redo(); };
     diceAllButton_.setButtonText("Mutate");
@@ -3241,7 +3286,7 @@ void GristoView::paint(juce::Graphics& g)
     g.drawText("SCENES", 16, 44, 60, 28, juce::Justification::centredLeft);
 
     // Help line
-    const juce::Rectangle<int> help { 524, 44, 748, 28 };
+    const juce::Rectangle<int> help { 590, 44, 682, 28 };
     g.setColour(colours::panel);
     g.fillRoundedRectangle(help.toFloat(), 8.0f);
     g.setColour(juce::Colours::white.withAlpha(0.04f));
@@ -3490,7 +3535,7 @@ void GristoView::armLane(int lane)
         h->setArmed(h->lane() == lane);
     helpTitle_ = "Route lane " + juce::String(lane + 1);
     helpText_ = "Tap a knob, a Velocity range or the map to route this lane there. Tap anywhere else to cancel.";
-    repaint(520, 40, 760, 34);
+    repaint(586, 40, 694, 34);
     if (onHelpChanged)
         onHelpChanged();
     if (onArmChanged)
@@ -3542,6 +3587,8 @@ void GristoView::resized()
         sceneButtons_[i].setBounds(78 + i * 34, 45, 30, 26);
     chainButton_.setBounds(360, 45, 60, 26);
     chainBars_.setBounds(424, 45, 88, 26);
+    abButtons_[0].setBounds(522, 45, 28, 26);
+    abButtons_[1].setBounds(552, 45, 28, 26);
 
     // Part strip
     for (int part = 0; part < gristo::kNumParts; ++part)
@@ -3562,6 +3609,8 @@ void GristoView::resized()
     // Drums page: map
     mapPad_.setBounds(px + 12, py + 24, 276, 276);
     nodeLabel_.setBounds(px + 12, py + 304, 276, 18);
+    for (int v = 0; v < gristo::kNumVoices; ++v)
+        locks_[v]->setBounds(kVoiceX0 + v * kVoiceColW + kVoiceColW - 18, py + 22, 15, 15);
     // Circles mode: the rings in the map's place.
     patternMode_.box.setBounds(px + 196, py + 4, 92, 20);
     circleView_.setBounds(px + 12, py + 34, 276, 276);

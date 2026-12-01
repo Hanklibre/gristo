@@ -82,6 +82,9 @@ inline bool euclidHit(int step, int hits, int steps, int rotate)
 struct PatternParams
 {
     PatternMode mode = PatternMode::Map;
+    // Locked drums keep the groove they were locked with: in Map mode they play their
+    // ring (see circles) instead of the map, so moving the map, Fill or Chaos leaves them be.
+    std::array<bool, kNumVoices> locked {};
     // Circles: per drum, its steps (encodeCircleStep), counted in the drum's own loop
     // (Length steps, at its clock divider's rate).
     std::array<std::array<std::int32_t, kPatternSteps>, kNumVoices> circles {};

@@ -4,6 +4,7 @@ add_executable(gristo_tests
     GrooveTests.cpp
     HumanizerTests.cpp
     EngineTests.cpp
+    GoldenTests.cpp
     ArpTests.cpp
     SoundTests.cpp
     ChordTests.cpp

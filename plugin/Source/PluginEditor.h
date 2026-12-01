@@ -162,6 +162,7 @@ private:
     void setupPartStrip();
     // Undo, dice, scenes, macros
     juce::TextButton undoButton_ { "Undo" }, redoButton_ { "Redo" }, diceAllButton_ { "Dice" };
+    juce::TextButton abButtons_[2] { juce::TextButton { "A" }, juce::TextButton { "B" } };
     juce::TextButton diceButtons_[GristoProcessor::NumSections], keepButtons_[GristoProcessor::NumSections];
     juce::TextButton sceneButtons_[GristoProcessor::kNumScenes], chainButton_ { "Chain" };
     juce::ComboBox chainBars_, sourceBox_;
@@ -222,6 +223,8 @@ private:
     void editRing(int voice, const std::function<void(std::array<gristo::CircleStep, gristo::kPatternSteps>&, int length)>& change);
     void ringFromMap(int voice);
     CircleView circleView_;
+    std::unique_ptr<LockToggle> locks_[gristo::kNumVoices];
+    void setLock(int voice, bool lock);
     Choice patternMode_;
     juce::TextButton circlesButton_ { "Edit circles" }, backFromCircles_ { "Back" };
     juce::TextButton circleEdit_[4];

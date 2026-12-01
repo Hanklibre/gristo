@@ -129,6 +129,14 @@ StepHits PatternGenerator::evaluate(const PatternParams& p, std::int64_t absolut
             h.dropped = false;
         }
     }
+    // Locked drums: their own ring, whatever the map does.
+    if (std::any_of(p.locked.begin(), p.locked.end(), [](bool b) { return b; }))
+    {
+        const StepHits rings = evaluateCircles(p, absoluteStep);
+        for (int v = 0; v < kNumVoices; ++v)
+            if (p.locked[static_cast<size_t>(v)])
+                hits[static_cast<size_t>(v)] = rings[static_cast<size_t>(v)];
+    }
     return hits;
 }
 
