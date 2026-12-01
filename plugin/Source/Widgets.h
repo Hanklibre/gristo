@@ -459,12 +459,18 @@ public:
     void mouseMove(const juce::MouseEvent&) override;
     void mouseExit(const juce::MouseEvent&) override;
     void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void setPicked(int index);
 
 private:
     int rowAt(float y) const;
+    void scrollTo(float offset);
     std::vector<Item> items_;
-    int hover_ = -1, picked_ = -1;
+    int hover_ = -1, picked_ = -1, pressed_ = -1;
+    float scroll_ = 0.0f, dragStartScroll_ = 0.0f; // the list scrolls (wheel, or drag on touch)
+    bool dragged_ = false;
     static constexpr float kRowH = 44.0f;
 };
 

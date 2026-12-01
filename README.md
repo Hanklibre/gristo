@@ -80,6 +80,14 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
   arps), the arps on channels 1, 2 and 4 (3 is the chords) with an Out Shift each, plus the built-in
   sounds, so it makes sound straight away.
 
+### More chord styles
+
+* The chart's style browser now has **17 styles and 97 progressions**: Jazz, Neo-soul,
+  Lo-fi, Trap, Jungle, House, Melancholic and Ethereal grew, and **Gospel, R&B, Afro
+  (afrobeats and amapiano), Synthwave, Cinematic (Lydian and Dorian colour, the
+  Phrygian bII, the tritone), Bossa, Dream pop, Dub and Boom bap** are new. Every one
+  lands on the map in any key (tested in all 24). The list scrolls (wheel, or drag).
+
 ### Takes, bolder chords, and triggers before or after the mute
 
 * **Dice offers four takes:** Dice still rolls at once, and opens a bar by the button:

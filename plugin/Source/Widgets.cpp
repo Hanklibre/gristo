@@ -2465,6 +2465,7 @@ void StyleList::setItems(std::vector<Item> items)
 {
     items_ = std::move(items);
     picked_ = hover_ = -1;
+    scroll_ = 0.0f;
     repaint();
 }
 
@@ -2474,9 +2475,21 @@ void StyleList::setPicked(int index)
     repaint();
 }
 
+void StyleList::scrollTo(float offset)
+{
+    const float most = std::max(0.0f, static_cast<float>(items_.size()) * kRowH - static_cast<float>(getHeight()));
+    scroll_ = juce::jlimit(0.0f, most, offset);
+    repaint();
+}
+
+void StyleList::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+{
+    scrollTo(scroll_ - wheel.deltaY * 120.0f);
+}
+
 int StyleList::rowAt(float y) const
 {
-    const int row = static_cast<int>(y / kRowH);
+    const int row = static_cast<int>((y + scroll_) / kRowH);
     return row >= 0 && row < static_cast<int>(items_.size()) ? row : -1;
 }
 
@@ -2484,9 +2497,9 @@ void StyleList::paint(juce::Graphics& g)
 {
     for (int i = 0; i < static_cast<int>(items_.size()); ++i)
     {
-        const auto r = juce::Rectangle<float>(0.0f, kRowH * static_cast<float>(i), static_cast<float>(getWidth()), kRowH).reduced(0.0f, 2.0f);
-        if (r.getBottom() > static_cast<float>(getHeight()))
-            break;
+        const auto r = juce::Rectangle<float>(0.0f, kRowH * static_cast<float>(i) - scroll_, static_cast<float>(getWidth()), kRowH).reduced(0.0f, 2.0f);
+        if (r.getBottom() < 0.0f || r.getY() > static_cast<float>(getHeight()))
+            continue;
         const bool lit = i == picked_, over = i == hover_;
         g.setColour(lit ? colours::accent.withAlpha(0.2f) : over ? colours::surface.brighter(0.1f) : colours::surface.withAlpha(0.6f));
         g.fillRoundedRectangle(r, 5.0f);
@@ -2502,6 +2515,14 @@ void StyleList::paint(juce::Graphics& g)
         g.setColour(colours::dim);
         g.setFont(juce::FontOptions(10.5f));
         g.drawFittedText(items_[static_cast<size_t>(i)].chords, text.withTrimmedTop(18.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.6f);
+    }
+    // More below or above: a fade and a thin bar.
+    const float total = static_cast<float>(items_.size()) * kRowH, h = static_cast<float>(getHeight());
+    if (total > h)
+    {
+        const float bar = h * h / total, y = (h - bar) * scroll_ / (total - h);
+        g.setColour(juce::Colours::white.withAlpha(0.18f));
+        g.fillRoundedRectangle(static_cast<float>(getWidth()) - 3.0f, y, 3.0f, bar, 1.5f);
     }
 }
 
@@ -2522,13 +2543,30 @@ void StyleList::mouseExit(const juce::MouseEvent&)
 
 void StyleList::mouseDown(const juce::MouseEvent& e)
 {
-    if (const int row = rowAt(e.position.y); row >= 0)
+    pressed_ = rowAt(e.position.y);
+    dragStartScroll_ = scroll_;
+    dragged_ = false;
+}
+
+void StyleList::mouseDrag(const juce::MouseEvent& e)
+{
+    if (std::abs(e.getDistanceFromDragStartY()) > 6)
+        dragged_ = true;
+    if (dragged_)
+        scrollTo(dragStartScroll_ - static_cast<float>(e.getDistanceFromDragStartY()));
+}
+
+void StyleList::mouseUp(const juce::MouseEvent&)
+{
+    // A tap picks; a drag only scrolls.
+    if (!dragged_ && pressed_ >= 0)
     {
-        picked_ = row;
+        picked_ = pressed_;
         repaint();
         if (onPick)
-            onPick(row);
+            onPick(pressed_);
     }
+    pressed_ = -1;
 }
 
 void DragOutHandle::paint(juce::Graphics& g)
