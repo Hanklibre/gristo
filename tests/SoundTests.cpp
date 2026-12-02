@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string>
 #include <vector>
 
 using namespace gristo::sound;
@@ -1747,5 +1748,51 @@ TEST("sound: every kit is balanced and its hats are bright")
         }
         for (int v = 0; v < kNumDrumVoices; ++v)
             CHECK_MSG(loudness[v] > kick - 12.0, kitName(kit) << " drum " << v << " lost at " << loudness[v] - kick << " LU");
+    }
+}
+
+TEST("synth: chord sounds speak at the note: no loud sub-octave or half-step partials")
+{
+    // Under a chord, a partial at half the note (and the 1.5 that comes with it) sounds
+    // like the chord an octave down with a fifth on top. The pitched sounds keep those
+    // at least 12 dB under their own harmonics. Bells and the bowl are inharmonic by
+    // design and the basses may carry a sub; they are left out.
+    auto magnitude = [](const Rendered& out, double hz) {
+        double re = 0.0, im = 0.0;
+        const size_t from = static_cast<size_t>(0.8 * kRate), to = static_cast<size_t>(1.8 * kRate);
+        for (size_t i = from; i < to; ++i)
+        {
+            const double x = out.left[i] + out.right[i], a = 2.0 * kPi * hz * static_cast<double>(i) / kRate;
+            re += x * std::cos(a);
+            im -= x * std::sin(a);
+        }
+        return std::sqrt(re * re + im * im);
+    };
+    for (int s = 0; s < static_cast<int>(SynthSound::Count); ++s)
+    {
+        const auto sound = static_cast<SynthSound>(s);
+        if (std::string(synthCategoryName(sound)) == "Bass" || sound == SynthSound::Bell || sound == SynthSound::FmBells
+            || sound == SynthSound::RingBell || sound == SynthSound::SingingBowl || sound == SynthSound::ChipArp)
+            continue;
+        SoundEngine e;
+        dryEngine(e);
+        CharacterParams c;
+        c.dirt = 0.0f;
+        c.alive = 0.0f;
+        e.setCharacter(c);
+        SynthParams p;
+        p.sound = sound;
+        p.reverbSend = 0.0f;
+        p.level = 0.3f;
+        e.setSynth(kChordSynth, p);
+        e.noteOn(kChordSynth, 69, 69.0f, 0.8f);
+        Rendered out;
+        renderInto(e, out, 1.9);
+        double harmonic = 0.0;
+        for (int h = 1; h <= 4; ++h)
+            harmonic = std::max(harmonic, magnitude(out, 440.0 * h));
+        const double half = std::max(magnitude(out, 220.0), magnitude(out, 660.0));
+        CHECK_MSG(half < harmonic * 0.25, synthSoundName(sound) << ": a partial at 0.5 or 1.5 of the note only "
+                                                                << 20.0 * std::log10(harmonic / std::max(half, 1e-12)) << " dB under its harmonics");
     }
 }

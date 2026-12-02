@@ -16,7 +16,7 @@ constexpr float kLoudnessTrim[static_cast<int>(SynthSound::Count)] = {
     0.95f, 1.70f, 1.35f, 1.23f, 0.79f, 0.65f, 1.46f, 0.77f, 0.83f, 0.84f, 0.91f, 0.47f,
     0.88f, 0.60f, 0.69f, 0.89f, 0.56f, 0.84f, 0.84f, 0.91f, 0.94f, 0.79f, 0.59f, 0.67f,
     1.64f, 0.60f, 0.66f, 0.65f, 0.84f, 1.16f, 2.45f, 1.95f, 1.11f, 1.38f, 0.80f, 5.13f,
-    0.44f, 1.53f, 0.47f, 1.19f, 0.98f, 0.51f, 0.49f, 1.88f, 0.50f, 1.05f, 1.19f, 1.29f,
+    0.44f, 1.53f, 0.47f, 0.70f, 0.98f, 0.51f, 0.49f, 1.88f, 0.50f, 1.05f, 1.19f, 1.29f,
     0.65f, 1.07f, 0.72f, 0.90f, 0.61f, 1.64f, 1.70f, 0.79f, 1.11f, 1.01f,
 };
 
@@ -80,8 +80,8 @@ const SynthPatch* buildPatches()
         amp(x, 0.002f, 0.6f, 0.85f, 0.05f); x.mono = true; x.velocityToFilter = 0.8f; x.driftCents = 1.0f;
     }
     { // Reese: two saws a few cents apart beating against each other, a sine sub, the OTA filter.
-        auto& x = analog(set(SynthSound::ReeseBass), 0.5f, 700.0f, 0.18f, F::Ota);
-        x.unison = 2; x.spread = 17.0f; x.sub = 0.45f; x.drive = 1.5f; fenv(x, 1.0f, 0.01f, 0.8f, 0.4f, 0.3f);
+        auto& x = analog(set(SynthSound::ReeseBass), 0.5f, 900.0f, 0.18f, F::Ota);
+        x.unison = 2; x.spread = 17.0f; x.sub = 0.3f; x.drive = 1.5f; fenv(x, 1.0f, 0.01f, 0.8f, 0.4f, 0.3f);
         amp(x, 0.005f, 0.5f, 1.0f, 0.15f); x.mono = true; x.freePhase = true;
     }
     { // FM bass: a 1:1 pair that bites and settles, a little feedback for growl.
@@ -105,7 +105,7 @@ const SynthPatch* buildPatches()
     }
     { // Mono bass: a three-oscillator monosynth bass: two saws and a square an octave down, the ladder.
         auto& x = analog(set(SynthSound::MonoBass), 0.5f, 520.0f, 0.35f, F::Ladder);
-        x.osc2 = 0.8f; x.shape2 = 1.0f; x.interval = -12.0f; x.detune2 = 5.0f; x.sub = 0.25f; x.subSquare = true;
+        x.osc2 = 0.55f; x.shape2 = 1.0f; x.interval = -12.0f; x.detune2 = 5.0f; x.sub = 0.15f; x.subSquare = true;
         x.drive = 1.7f; x.keyTrack = 0.4f; fenv(x, 2.8f, 0.002f, 0.32f, 0.15f, 0.12f);
         amp(x, 0.003f, 0.8f, 0.8f, 0.08f); x.mono = true; x.driftCents = 1.5f;
     }
@@ -200,9 +200,10 @@ const SynthPatch* buildPatches()
         x.fmMix = 0.3f; x.fmDetune = 0.3f; x.vibratoHz = 5.0f; x.vibratoSemis = 0.04f; amp(x, 0.9f, 1.0f, 0.9f, 2.0f);
         x.chorus = 0.45f; x.freePhase = true;
     }
-    { // Dark pad: low saws and a sub through a slow ladder.
-        auto& x = analog(set(SynthSound::DarkPad), 0.5f, 450.0f, 0.3f, F::Ladder);
-        x.unison = 2; x.spread = 9.0f; x.sub = 0.3f; fenv(x, 0.8f, 2.5f, 3.0f, 0.6f, 2.0f);
+    { // Dark pad: low saws through a slow ladder. Dark from the filter, not from a sub:
+      // under a chord a sub an octave down drowns the notes (it was 14 dB over them).
+        auto& x = analog(set(SynthSound::DarkPad), 0.5f, 650.0f, 0.3f, F::Ladder);
+        x.unison = 2; x.spread = 9.0f; fenv(x, 0.8f, 2.5f, 3.0f, 0.6f, 2.0f);
         amp(x, 1.2f, 1.0f, 0.9f, 2.5f); x.chorus = 0.5f; x.freePhase = true; x.driftCents = 3.5f;
     }
     { // Breath pad: an airy 2:1 FM tone with breath noise and a slow vibrato.
@@ -323,11 +324,13 @@ const SynthPatch* buildPatches()
       amp(x, 0.002f, 0.6f, 0.8f, 0.08f); x.mono = true; }
     { auto& x = phase(SynthSound::ResoLead, 5, 0.2f, 0.8f); x.pdDetune = 7.0f; fenv(x, 0.0f, 0.005f, 0.5f, 0.3f, 0.2f);
       amp(x, 0.004f, 0.4f, 0.9f, 0.15f); x.mono = true; }
-    { auto& x = phase(SynthSound::PhasePad, 3, 0.2f, 0.5f); x.pdWave2 = 0; x.pdDetune = 11.0f; fenv(x, 0.0f, 1.5f, 3.0f, 0.5f, 2.0f);
+    // The pads leave out the CZ's alternating second wave: it halves the period, so every
+    // chord note grew a sub-octave and a fifth above (partials at 0.5 and 1.5).
+    { auto& x = phase(SynthSound::PhasePad, 0, 0.3f, 0.5f); x.pdDetune = 11.0f; fenv(x, 0.0f, 1.5f, 3.0f, 0.5f, 2.0f);
       amp(x, 0.8f, 1.0f, 0.9f, 2.0f); x.chorus = 0.6f; x.driftCents = 4.0f; x.freePhase = true; }
     { auto& x = phase(SynthSound::PhaseKeys, 6, 0.15f, 0.9f); x.pdDetune = 1200.0f; x.pdRing = true; fenv(x, 0.0f, 0.001f, 0.9f, 0.0f, 0.4f);
       amp(x, 0.002f, 2.5f, 0.0f, 0.6f); x.chorus = 0.25f; x.hammer = 0.04f; }
-    { auto& x = phase(SynthSound::FoldDrone, 4, 0.3f, 0.3f); x.pdWave2 = 3; x.pdDetune = 5.0f; x.pdFold = 0.35f; x.sub = 0.3f;
+    { auto& x = phase(SynthSound::FoldDrone, 4, 0.3f, 0.3f); x.pdDetune = 5.0f; x.pdFold = 0.35f;
       fenv(x, 0.0f, 2.0f, 4.0f, 0.6f, 2.0f); amp(x, 1.2f, 1.0f, 1.0f, 3.0f); x.chorus = 0.4f; x.driftCents = 3.0f; x.freePhase = true; }
     // TRIO (Felucca): three oscillators, ring and sync, through the SEM filter (the chips' own 12 dB filter).
     auto trio = [&](SynthSound sound, int setIndex, float int2, float int3, float detune, int mode, float cutoffHz, float reso, float pw) -> SynthPatch& {
@@ -340,7 +343,9 @@ const SynthPatch* buildPatches()
       fenv(x, 2.5f, 0.001f, 0.3f, 0.2f, 0.1f); amp(x, 0.002f, 0.6f, 0.6f, 0.1f); x.mono = true; }
     { auto& x = trio(SynthSound::TrioSync, 9, 9.0f, 0.0f, 0.0f, 0, 2500.0f, 0.25f, 0.5f);
       fenv(x, 1.5f, 0.005f, 0.5f, 0.4f, 0.2f); amp(x, 0.004f, 0.5f, 0.9f, 0.2f); x.mono = true; }
-    { auto& x = trio(SynthSound::RingBell, 13, 0.0f, 18.0f, 6.0f, 1, 4000.0f, 0.25f, 0.5f);
+    // Low-pass, not a band-pass at 4 kHz: that left nothing near the note (its loudest
+    // partial sat almost three octaves up).
+    { auto& x = trio(SynthSound::RingBell, 13, 0.0f, 18.0f, 6.0f, 0, 5000.0f, 0.2f, 0.5f);
       amp(x, 0.001f, 2.5f, 0.0f, 1.2f); x.chorus = 0.2f; }
     { auto& x = trio(SynthSound::ChipChoir, 1, 0.0f, 12.0f, 7.0f, 1, 900.0f, 0.75f, 0.35f);
       fenv(x, 0.8f, 0.6f, 1.5f, 0.7f, 1.0f); amp(x, 0.4f, 1.0f, 0.9f, 1.2f); x.chorus = 0.5f; x.freePhase = true; }
@@ -354,7 +359,8 @@ const SynthPatch* buildPatches()
     };
     { auto& x = lofi(SynthSound::ChipLead, 0, 0, 0.3f); x.lofiVib = 0.15f; amp(x, 0.001f, 0.6f, 0.7f, 0.12f); x.mono = true; }
     { auto& x = lofi(SynthSound::ChipBass, 1, 1, 0.0f); x.lofiTone = 0.7f; amp(x, 0.001f, 0.5f, 0.6f, 0.08f); x.mono = true; }
-    { auto& x = lofi(SynthSound::ChipArp, 2, 0, 0.75f); x.lofiArp = 2; x.lofiTone = 0.85f; amp(x, 0.001f, 0.6f, 0.6f, 0.15f); }
+    // The arpeggio in octaves: a built-in major triad clashed with every minor chord.
+    { auto& x = lofi(SynthSound::ChipArp, 2, 0, 0.75f); x.lofiArp = 1; x.lofiTone = 0.85f; amp(x, 0.001f, 0.6f, 0.6f, 0.15f); }
     { auto& x = lofi(SynthSound::WaveVox, 0, 4, 11.5f / 16.0f); x.lofiVib = 0.12f; x.lofiTone = 0.9f; amp(x, 0.02f, 0.8f, 0.8f, 0.25f); x.chorus = 0.3f; }
 
     // Each sound at about the same loudness (measured: a chord and a bass line, RMS).
