@@ -9,7 +9,7 @@
 // View
 
 GristoView::GristoView(GristoProcessor& proc)
-    : processor_(proc), mapPad_(proc.state, previewEngine_.map()), patternView_(previewEngine_), timelineView_(proc), harmonyPad_(proc.state), arpView_(proc), laneEditor_(proc)
+    : processor_(proc), mapPad_(proc.state, previewEngine_.map()), patternView_(previewEngine_), timelineView_(proc), harmonyPad_(proc.state), arpView_(proc), laneEditor_(proc), lfoView_(proc)
 {
     setLookAndFeel(&lookAndFeel_.get());
 
@@ -311,6 +311,7 @@ GristoView::GristoView(GristoProcessor& proc)
                 armLane(lane);
         };
 
+    setupLfos();
     laneTabs_[0].setToggleState(true, juce::dontSendNotification);
     selectLane(0);
     setupPartStrip();
@@ -545,6 +546,8 @@ void GristoView::showModMenu(int target, juce::Component& knob, int macro)
     }
     for (int lane = 0; lane < gristo::kNumModLanes; ++lane)
         menu.addItem(lane + 1, "Modulate with lane " + juce::String(lane + 1), true, slotOf(lane) >= 0);
+    for (int k = 0; k < gristo::kNumLfos; ++k)
+        menu.addItem(gristo::kLfoSourceBase + k + 1, "Modulate with LFO " + juce::String(k + 1), true, slotOf(gristo::kLfoSourceBase + k) >= 0);
     if (macro < 0) // macros don't move macros
     {
         bool anyMacro = false;
@@ -630,20 +633,139 @@ void GristoView::assignSource(int source, int target)
             start = 7.0f / 12.0f; // up a fifth
         setParameter(p::sourceAmountId(source, slot), start);
     }
-    if (source < gristo::kNumModLanes)
-    {
-        laneTabs_[source].setToggleState(true, juce::dontSendNotification);
-        selectLane(source);
-    }
-    else
-        selectSource(source);
+    selectAnySource(source);
 }
 
 void GristoView::assignLane(int lane, int target) { assignSource(lane, target); }
 
 
+void GristoView::setupLfos()
+{
+    for (int k = 0; k < gristo::kNumLfos; ++k)
+    {
+        auto& tab = lfoTabs_[k];
+        tab.setButtonText("LFO " + juce::String(k + 1));
+        tab.setClickingTogglesState(true);
+        tab.setRadioGroupId(4711); // with the lane tabs: one of them is shown
+        tab.setColour(juce::TextButton::buttonOnColourId, lfoColours[k].withAlpha(0.85f));
+        tab.setColour(juce::TextButton::textColourOnId, colours::background);
+        tab.onClick = [this, k] { selectLfo(k); };
+        addAndMakeVisible(tab);
+        setHelp(tab, "LFO " + juce::String(k + 1), "An LFO: the usual waves, or random ones with Deja vu, synced to the tempo or free in Hz. "
+                                                   "Drag it onto any knob, or pick targets in the routing on the right. It swings around the knob's setting.");
+    }
+    for (int w = 0; w < static_cast<int>(gristo::LfoWave::Count); ++w)
+        lfoWaveBox_.addItem(gristo::lfoWaveName(static_cast<gristo::LfoWave>(w)), w + 1);
+    lfoClockBox_.addItem("Synced", 1);
+    lfoClockBox_.addItem("Free", 2);
+    for (int r = 0; r < gristo::kNumLfoSyncRates; ++r)
+        lfoRateBox_.addItem(gristo::lfoSyncRateName(r), r + 1);
+    for (auto* box : { &lfoWaveBox_, &lfoClockBox_, &lfoRateBox_ })
+        addChildComponent(box);
+    for (auto* bar : { &lfoHz_, &lfoDejaVu_, &lfoLength_ })
+    {
+        bar->setSliderStyle(juce::Slider::LinearBar);
+        bar->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 60, 20);
+        bar->setColour(juce::Slider::textBoxTextColourId, colours::text);
+        addChildComponent(bar);
+    }
+    addChildComponent(lfoView_);
+    setHelp(lfoWaveBox_, "LFO wave", "Sine, triangle, ramps and square swing evenly around the knob. Random holds a new value each cycle; "
+                                     "Smooth random glides between them. Deja vu and Length shape the random ones.");
+    setHelp(lfoClockBox_, "LFO clock", "Synced: a cycle lasts a note value, locked to the bars. Free: its own rate in Hz, drifting against the beat "
+                                       "(counted from the song's start, so it plays the same every time).");
+    setHelp(lfoRateBox_, "LFO rate", "How long one cycle lasts, in note values (T: triplet, D: dotted).");
+    setHelp(lfoHz_, "LFO rate (Hz)", "Cycles per second, from one every 50 seconds to 20 a second.");
+    setHelp(lfoDejaVu_, "Deja vu", "Random waves, as on Marbles: at 0 every value is new; towards the middle values come back more and more "
+                                   "often; at the middle a loop of Length values repeats exactly; past it the loop plays out of order.");
+    setHelp(lfoLength_, "Length", "Deja vu: how many values the loop holds (1 to 16).");
+}
+
+void GristoView::selectLfo(int lfo)
+{
+    selectedLfo_ = lfo;
+    const int source = gristo::kLfoSourceBase + lfo;
+    laneHandle_.setLane(source);
+    lfoView_.setLfo(lfo);
+    auto& st = processor_.state;
+    lfoWaveAttachment_.reset();
+    lfoClockAttachment_.reset();
+    lfoRateAttachment_.reset();
+    lfoHzAttachment_.reset();
+    lfoDejaVuAttachment_.reset();
+    lfoLengthAttachment_.reset();
+    using ComboAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
+    using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
+    lfoWaveAttachment_ = std::make_unique<ComboAttachment>(st, p::laneId(p::lfoWave, lfo), lfoWaveBox_);
+    lfoClockAttachment_ = std::make_unique<ComboAttachment>(st, p::laneId(p::lfoSync, lfo), lfoClockBox_);
+    lfoRateAttachment_ = std::make_unique<ComboAttachment>(st, p::laneId(p::lfoRate, lfo), lfoRateBox_);
+    lfoHzAttachment_ = std::make_unique<SliderAttachment>(st, p::laneId(p::lfoHz, lfo), lfoHz_);
+    lfoDejaVuAttachment_ = std::make_unique<SliderAttachment>(st, p::laneId(p::lfoDejaVu, lfo), lfoDejaVu_);
+    lfoLengthAttachment_ = std::make_unique<SliderAttachment>(st, p::laneId(p::lfoLength, lfo), lfoLength_);
+    // The bars say what they are (set after the attachments, which set their own text).
+    lfoHz_.textFromValueFunction = [](double v) { return juce::String(v, v < 1.0 ? 2 : 1) + " Hz"; };
+    lfoDejaVu_.textFromValueFunction = [](double v) { return "Deja vu " + juce::String(juce::roundToInt(v * 100.0)) + " %"; };
+    lfoLength_.textFromValueFunction = [](double v) { return "Length " + juce::String(juce::roundToInt(v)); };
+    for (auto* bar : { &lfoHz_, &lfoDejaVu_, &lfoLength_ })
+    {
+        bar->setColour(juce::Slider::trackColourId, lfoColours[lfo].withAlpha(0.45f));
+        bar->updateText();
+    }
+    for (auto* label : { &lfoHz_, &lfoDejaVu_, &lfoLength_ })
+        learnables_[label] = ControlTarget::param(label == &lfoHz_ ? p::laneId(p::lfoHz, lfo) : label == &lfoDejaVu_ ? p::laneId(p::lfoDejaVu, lfo)
+                                                                                                                         : p::laneId(p::lfoLength, lfo));
+    selectSource(source);
+    updateModulationPanel();
+}
+
+void GristoView::selectAnySource(int source)
+{
+    if (source < gristo::kNumModLanes)
+    {
+        laneTabs_[source].setToggleState(true, juce::dontSendNotification);
+        selectLane(source);
+    }
+    else if (source >= gristo::kLfoSourceBase)
+    {
+        lfoTabs_[source - gristo::kLfoSourceBase].setToggleState(true, juce::dontSendNotification);
+        selectLfo(source - gristo::kLfoSourceBase);
+    }
+    else
+        selectSource(source);
+}
+
+void GristoView::updateModulationPanel()
+{
+    // Only in Edit (the timeline area belongs to the lanes there).
+    const bool edit = page_ != kPlayPage;
+    const bool lfo = edit && selectedLfo_ >= 0;
+    const bool lane = edit && selectedLfo_ < 0;
+    laneEditor_.setVisible(lane);
+    laneLength_.setVisible(lane);
+    // The lanes' own LFO modes are from before the LFOs: their menu shows only for a lane
+    // still set to one (to set it back to Drawn).
+    const bool laneLfoMode = lane && static_cast<int>(processor_.state.getRawParameterValue(p::laneId(p::modWave, selectedLane_))->load()) != 0;
+    laneWave_.setVisible(laneLfoMode);
+    laneRate_.setVisible(laneLfoMode);
+    shapesButton_.setVisible(lane && !laneLfoMode);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &lfoWaveBox_, &lfoClockBox_, &lfoView_, &lfoDejaVu_, &lfoLength_ })
+        c->setVisible(lfo);
+    const bool free = lfo && processor_.state.getRawParameterValue(p::laneId(p::lfoSync, selectedLfo_))->load() > 0.5f;
+    lfoRateBox_.setVisible(lfo && !free);
+    lfoHz_.setVisible(free);
+    if (lfo)
+    {
+        // Deja vu and Length shape the random waves only.
+        const int wave = juce::roundToInt(processor_.state.getRawParameterValue(p::laneId(p::lfoWave, selectedLfo_))->load());
+        const bool random = wave == static_cast<int>(gristo::LfoWave::Random) || wave == static_cast<int>(gristo::LfoWave::SmoothRandom);
+        lfoDejaVu_.setAlpha(random ? 1.0f : 0.4f);
+        lfoLength_.setAlpha(random ? 1.0f : 0.4f);
+    }
+}
+
 void GristoView::selectLane(int lane)
 {
+    selectedLfo_ = -1;
     selectedLane_ = lane;
     laneEditor_.setLane(lane);
     laneHandle_.setLane(lane);
@@ -657,9 +779,10 @@ void GristoView::selectLane(int lane)
     laneRateAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         processor_.state, p::laneId(p::modRate, lane), laneRate_);
     selectSource(lane);
+    updateModulationPanel();
 }
 
-juce::Colour GristoView::sourceColour(int source) { return source < gristo::kNumModLanes ? laneColours[source] : colours::accent; }
+juce::Colour GristoView::sourceColour(int source) { return modSourceColour(source); }
 
 void GristoView::selectSource(int source)
 {
@@ -717,20 +840,24 @@ void GristoView::updateModulationDisplay(const gristo::EngineParams& params)
             if (slot.target <= mod::kNone || std::abs(slot.amount) < 1.0e-6f)
                 continue;
             const auto colour = sourceColour(lane);
+            // A lane or macro pushes one way from the knob; an LFO swings either side of it.
+            const bool swings = lane >= gristo::kLfoSourceBase;
+            auto ring = [&](float base) {
+                return ModRing { colour, juce::jlimit(0.0f, 1.0f, swings ? base - std::abs(slot.amount) : base),
+                                 juce::jlimit(0.0f, 1.0f, swings ? base + std::abs(slot.amount) : base + slot.amount) };
+            };
             if (auto* s = slot.target < mod::kNumTargets ? targetSliders_[static_cast<size_t>(slot.target)] : nullptr)
             {
                 // Every target's full modulation range equals its knob range, so the
                 // amount maps directly onto the knob's travel.
-                const float base = static_cast<float>(s->valueToProportionOfLength(s->getValue()));
-                s->rings.push_back({ colour, base, juce::jlimit(0.0f, 1.0f, base + slot.amount) });
+                s->rings.push_back(ring(static_cast<float>(s->valueToProportionOfLength(s->getValue()))));
             }
             else if (const auto knob = paramKnobs.find(slot.target);
-                     knob != paramKnobs.end() && !(lane >= gristo::kNumModLanes && isMacroTarget(slot.target)))
+                     knob != paramKnobs.end() && !(gristo::sourceKind(lane) == gristo::kMacroSources && isMacroTarget(slot.target)))
             {
                 // Amounts are in the parameter's normalised units: its knob's travel.
                 auto* s = knob->second;
-                const float base = static_cast<float>(s->valueToProportionOfLength(s->getValue()));
-                s->rings.push_back({ colour, base, juce::jlimit(0.0f, 1.0f, base + slot.amount) });
+                s->rings.push_back(ring(static_cast<float>(s->valueToProportionOfLength(s->getValue()))));
                 if (std::find(paramRingSliders_.begin(), paramRingSliders_.end(), s) == paramRingSliders_.end())
                 {
                     paramRingSliders_.push_back(s);
@@ -770,7 +897,8 @@ void GristoView::updateModulationDisplay(const gristo::EngineParams& params)
 
     // Live values while playing.
     const bool playing = processor_.displayPlaying.load();
-    const auto step = static_cast<std::int64_t>(std::floor(processor_.heardPpq() * gristo::kStepsPerBeat));
+    const double heardStep = processor_.heardPpq() * gristo::kStepsPerBeat; // the LFOs move between steps
+    const auto step = static_cast<std::int64_t>(std::floor(heardStep));
     const gristo::EngineParams ep = previewEngine_.effectiveParams(step);
     if (playing)
     {
@@ -794,15 +922,15 @@ void GristoView::updateModulationDisplay(const gristo::EngineParams& params)
         {
             auto* s = paramRingSliders_[i];
             const int target = paramRingTargets_[i];
-            const float moved = previewEngine_.modulationAt(target, step, 0,
-                                                            isMacroTarget(target) ? gristo::kNumModLanes : gristo::kNumModSources);
+            const float moved = previewEngine_.modulationAt(target, heardStep,
+                                                            isMacroTarget(target) ? gristo::kAllSources & ~gristo::kMacroSources : gristo::kAllSources);
             s->live = juce::jlimit(0.0f, 1.0f, static_cast<float>(s->valueToProportionOfLength(s->getValue())) + moved);
         }
         for (const auto& [knob, target] : soundTargets_)
         {
             const auto& s = knob->slider;
             show(target, juce::jlimit(s.getMinimum(), s.getMaximum(),
-                                      s.getValue() + previewEngine_.modulationAt(target, step) * mod::targetRange(target)));
+                                      s.getValue() + previewEngine_.modulationAt(target, heardStep) * mod::targetRange(target)));
         }
         if (shownArp >= 0)
         {
@@ -1075,7 +1203,9 @@ void GristoView::timerCallback()
                 processor_.deviceLatencySeconds.store(device->getOutputLatencyInSamples() / std::max(1.0, device->getCurrentSampleRate()));
     for (int s = 0; s < gristo::sound::kNumSynths; ++s)
         updateToneLabels(s);
-    const gristo::EngineParams params = p::readEngineParams(processor_.state, processor_.modPoints, &processor_.stepEdits, &processor_.circleSteps);
+    gristo::EngineParams params = p::readEngineParams(processor_.state, processor_.modPoints, &processor_.stepEdits, &processor_.circleSteps);
+    for (int k = 0; k < gristo::kNumLfos; ++k) // free LFOs count seconds at the song's tempo
+        params.modulation.lanes[static_cast<size_t>(gristo::kLfoSourceBase + k)].lfo.bpm = processor_.displayBpm.load();
     previewEngine_.setParams(params);
     mapPad_.refreshHeat(params);
     updateModulationDisplay(params);
@@ -1088,11 +1218,9 @@ void GristoView::timerCallback()
             repaint(84, partRowY(part) + 4, 10, 10);
         a = next < 0.02f ? 0.0f : next;
     }
-    {
-        const bool lfo = params.modulation.lanes[static_cast<size_t>(selectedLane_)].wave != gristo::LaneWave::Drawn;
-        laneRate_.setVisible(lfo && page_ != kPlayPage);
-        shapesButton_.setVisible(!lfo && page_ != kPlayPage);
-    }
+    updateModulationPanel();
+    if (lfoView_.isVisible())
+        lfoView_.repaint();
     for (int v = 0; v < gristo::kNumVoices; ++v)
     {
         const auto name = processor_.drumSampleName(v);
@@ -1156,6 +1284,8 @@ std::vector<juce::Component*> GristoView::modulationPageComponents()
 {
     std::vector<juce::Component*> list { &laneHandle_, &laneEditor_, &laneLength_, &shapesButton_ };
     for (auto& tab : laneTabs_)
+        list.push_back(&tab);
+    for (auto& tab : lfoTabs_)
         list.push_back(&tab);
     for (auto& slot : slots_)
     {
@@ -1426,17 +1556,16 @@ void GristoView::setupPerformance()
         sourceBox_.addItem("Lane " + juce::String(lane + 1), lane + 1);
     for (int m = 0; m < gristo::kNumMacros; ++m)
         sourceBox_.addItem("Macro " + juce::String(m + 1), gristo::kNumModLanes + m + 1);
+    for (int k = 0; k < gristo::kNumLfos; ++k)
+        sourceBox_.addItem("LFO " + juce::String(k + 1), gristo::kLfoSourceBase + k + 1);
     sourceBox_.onChange = [this] {
         const int source = sourceBox_.getSelectedId() - 1;
         if (source < 0 || source == selectedSource_)
             return;
-        if (source < gristo::kNumModLanes)
-            laneTabs_[source].triggerClick();
-        else
-            selectSource(source);
+        selectAnySource(source);
     };
     addAndMakeVisible(sourceBox_);
-    setHelp(sourceBox_, "Routing of", "Which lane's or macro's destinations the four rows below show.");
+    setHelp(sourceBox_, "Routing of", "Which lane's, macro's or LFO's destinations the four rows below show.");
     selectSource(selectedSource_);
 }
 
@@ -1930,8 +2059,11 @@ void GristoView::showPage(int page)
     // Lanes, routing, MIDI drag and the macro knobs belong to Edit.
     for (auto* c : modulationPageComponents())
         c->setVisible(!play);
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &laneWave_, &dragBars_, &dragPart_, &dragAll_, &sourceBox_ })
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &dragBars_, &dragPart_, &dragAll_, &sourceBox_ })
         c->setVisible(!play);
+    for (auto& tab : lfoTabs_)
+        tab.setVisible(!play);
+    updateModulationPanel();
     for (auto& m : macros_)
         m.slider.setVisible(!play);
     for (int section = 0; section < GristoProcessor::NumSections; ++section)
@@ -2169,7 +2301,7 @@ void GristoView::paint(juce::Graphics& g)
     g.setColour(colours::dim);
     g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
     g.drawText("ROUTING OF", kSlotX, kTimelineY + 8, 80, 24, juce::Justification::centredLeft);
-    g.drawText("MIDI", 670, kTimelineY + 8, 30, 24, juce::Justification::centredLeft);
+    g.drawText("MIDI", 702, kTimelineY + 8, 30, 24, juce::Justification::centredLeft);
     g.setColour(sourceColour(selectedSource_));
     g.fillRoundedRectangle(juce::Rectangle<float>(static_cast<float>(kSlotX) - 8.0f, static_cast<float>(kSlotRowY[0]), 3.0f, 148.0f), 1.5f);
 }
@@ -2205,13 +2337,13 @@ std::vector<LaneHandle*> GristoView::laneHandles()
 void GristoView::armLane(int lane)
 {
     armedLane_ = lane;
-    armCatcher_.colour = laneColours[lane];
+    armCatcher_.colour = modSourceColour(lane);
     armCatcher_.setBounds(getLocalBounds());
     armCatcher_.setVisible(true);
     armCatcher_.toFront(false);
     for (auto* h : laneHandles())
         h->setArmed(h->lane() == lane);
-    helpTitle_ = "Route lane " + juce::String(lane + 1);
+    helpTitle_ = lane >= gristo::kLfoSourceBase ? "Route LFO " + juce::String(lane - gristo::kLfoSourceBase + 1) : "Route lane " + juce::String(lane + 1);
     helpText_ = "Tap a knob, a Velocity range or the map to route this lane there. Tap anywhere else to cancel.";
     repaint(586, 40, 694, 34);
     if (onHelpChanged)
@@ -2466,17 +2598,30 @@ void GristoView::resized()
     // Timeline: lanes, the pattern, routing
     const int ty = kTimelineY + 8;
     for (int lane = 0; lane < gristo::kNumModLanes; ++lane)
-        laneTabs_[lane].setBounds(20 + lane * 60, ty, 56, 24);
-    laneHandle_.setBounds(262, ty, 120, 24);
-    laneLength_.setBounds(388, ty, 78, 24);
-    laneWave_.setBounds(470, ty, 112, 24);
-    shapesButton_.setBounds(586, ty, 66, 24); // Drawn: shapes; LFO: its rate
-    laneRate_.setBounds(586, ty, 76, 24);
-    dragBars_.setBounds(702, ty, 76, 24);
-    dragPart_.setBounds(782, ty, 96, 24);
-    dragAll_.setBounds(882, ty, 78, 24);
+        laneTabs_[lane].setBounds(20 + lane * 49, ty, 46, 24);
+    for (int k = 0; k < gristo::kNumLfos; ++k)
+        lfoTabs_[k].setBounds(216 + k * 49, ty, 46, 24);
+    laneHandle_.setBounds(364, ty, 108, 24);
+    laneLength_.setBounds(476, ty, 66, 24);
+    shapesButton_.setBounds(546, ty, 62, 24);
+    laneWave_.setBounds(546, ty, 96, 24); // a lane still in an old LFO mode: its mode and rate
+    laneRate_.setBounds(646, ty, 54, 24);
+    dragBars_.setBounds(732, ty, 68, 24);
+    dragPart_.setBounds(804, ty, 80, 24);
+    dragAll_.setBounds(888, ty, 72, 24);
     timelineView_.setBounds(20, ty + 30, 940, 90);
     laneEditor_.setBounds(20 + TimelineView::kLabelWidth, ty + 124, 940 - TimelineView::kLabelWidth, 58); // same time axis
+    {
+        // An LFO in the lane editor's place: its controls, then its wave.
+        const int lx = 20, ly = ty + 124;
+        lfoWaveBox_.setBounds(lx, ly, 124, 26);
+        lfoClockBox_.setBounds(lx + 128, ly, 82, 26);
+        lfoRateBox_.setBounds(lx + 214, ly, 96, 26);
+        lfoHz_.setBounds(lx + 214, ly, 96, 26);
+        lfoDejaVu_.setBounds(lx, ly + 31, 206, 26);
+        lfoLength_.setBounds(lx + 214, ly + 31, 96, 26);
+        lfoView_.setBounds(lx + 318, ly, 940 - 318, 58);
+    }
     sourceBox_.setBounds(kSlotX + 84, kTimelineY + 8, 120, 24);
     for (int s = 0; s < gristo::kModSlotsPerLane; ++s)
     {

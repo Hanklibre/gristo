@@ -1222,3 +1222,127 @@ TEST("plugin: a lane can move a macro and the big knobs; macros don't move each 
     CHECK_MSG(kicks(2, false) <= 1, "the lane pulled Busy down");
     CHECK_MSG(kicks(0, true) == free, "a macro routed to a macro does nothing");
 }
+
+TEST("plugin: an LFO moves a sound smoothly, between the steps")
+{
+    // LFO 1, free at 15 Hz, on the chords' level: the held chord trembles 15 times a
+    // second. A 16th lasts 158 ms at 95 bpm, and big host blocks (43 ms) only 23 times
+    // a second: updates only there would fold it down to about 8 Hz.
+    auto swells = [](float amount) -> double {
+        auto proc = makeProcessor();
+        setParam(*proc, p::chordOn, 1.0f);
+        setParam(*proc, p::chordWander, 0.0f); // one chord, held
+        for (int v = 0; v < gristo::kNumParts - 1; ++v)
+            setParam(*proc, p::voiceId(p::partMute, v), 1.0f);
+        setParam(*proc, p::laneId(p::lfoSync, 0), 1.0f);
+        setParam(*proc, p::laneId(p::lfoHz, 0), 15.0f);
+        setParam(*proc, p::sourceTargetId(gristo::kLfoSourceBase, 0),
+                 static_cast<float>(gristo::mod::synthTarget(gristo::sound::kChordSynth, gristo::mod::kSynthLevel)));
+        setParam(*proc, p::sourceAmountId(gristo::kLfoSourceBase, 0), amount);
+        proc->pump(2);
+        // Big host blocks (2048 samples, 43 ms): the LFO must move inside them. The level
+        // is measured every 256 samples.
+        proc->prepareToPlay(48000.0, 2048);
+        juce::AudioBuffer<float> buffer(2, 2048);
+        std::vector<double> rms;
+        for (int b = 0; b < 75; ++b)
+        {
+            juce::MidiBuffer midi;
+            proc->processBlock(buffer, midi);
+            if (b < 25)
+                continue; // the chord has swelled in
+            for (int f = 0; f < 8; ++f)
+            {
+                double sum = 0.0;
+                for (int i = f * 256; i < (f + 1) * 256; ++i)
+                    sum += buffer.getSample(0, i) * buffer.getSample(0, i);
+                rms.push_back(std::sqrt(sum / 256.0));
+            }
+        }
+        // How much of the level's movement is at 15 Hz, against its other wobbles
+        // (where a folded-down tremble would land among them): the level is measured
+        // 187.5 times a second.
+        double mean = 0.0;
+        for (double r : rms)
+            mean += r / static_cast<double>(rms.size());
+        auto at = [&](double hz) {
+            double re = 0.0, im = 0.0;
+            for (size_t i = 0; i < rms.size(); ++i)
+            {
+                const double ph = 2.0 * 3.14159265358979 * hz * static_cast<double>(i) * 256.0 / 48000.0;
+                re += (rms[i] - mean) * std::cos(ph);
+                im += (rms[i] - mean) * std::sin(ph);
+            }
+            return std::sqrt(re * re + im * im);
+        };
+        double others = 0.0;
+        int count = 0;
+        for (double hz : { 2.0, 4.0, 6.0, 8.4, 10.0, 12.0, 18.0, 21.0, 24.0 })
+        {
+            others += at(hz);
+            ++count;
+        }
+        return at(15.0) / std::max(1e-12, others / count);
+    };
+    const double moving = swells(0.5f), still = swells(0.0f);
+    CHECK_MSG(moving > 4.0, moving << " times the other wobbles");
+    CHECK_MSG(still < moving / 3.0, still << " without the LFO");
+}
+
+TEST("plugin: lanes and LFOs reach a drum's own sound (its Tune)")
+{
+    // The kick alone; its zero crossings count how high it is tuned.
+    auto crossings = [](int source) {
+        auto proc = makeProcessor();
+        for (int v = 1; v < gristo::kNumParts; ++v)
+            setParam(*proc, p::voiceId(p::partMute, v), 1.0f);
+        if (source >= 0)
+        {
+            const int tune = p::parameterTarget(p::voiceId(p::drumTune, 0));
+            CHECK(tune >= gristo::mod::kNumTargets);
+            setParam(*proc, p::sourceTargetId(source, 0), static_cast<float>(tune));
+            setParam(*proc, p::sourceAmountId(source, 0), 0.5f); // up by half the knob: +24 semitones from the middle
+            for (int k = 0; k < gristo::kMaxModPoints; ++k)
+                p::lanePoint(proc->modPoints, 0, k).store(1.0f);
+            setParam(*proc, p::laneId(p::lfoWave, 0), static_cast<float>(gristo::LfoWave::Square));
+            setParam(*proc, p::laneId(p::lfoRate, 0), static_cast<float>(gristo::kNumLfoSyncRates - 1)); // 16 bars: up all the way here
+        }
+        proc->pump(2);
+        juce::AudioBuffer<float> buffer(2, 256);
+        int n = 0;
+        float last = 0.0f;
+        for (int b = 0; b < 800; ++b)
+        {
+            juce::MidiBuffer midi;
+            proc->processBlock(buffer, midi);
+            for (int i = 0; i < 256; ++i)
+            {
+                const float s = buffer.getSample(0, i);
+                n += (last < 0.0f) != (s < 0.0f) ? 1 : 0;
+                last = s;
+            }
+        }
+        return n;
+    };
+    const int plain = crossings(-1), byLane = crossings(0), byLfo = crossings(gristo::kLfoSourceBase);
+    CHECK_MSG(byLane > plain * 3 / 2, byLane << " vs " << plain);
+    CHECK_MSG(byLfo > plain * 3 / 2, byLfo << " vs " << plain);
+}
+
+TEST("plugin: LFO routings to parameters are saved by name and come back")
+{
+    auto proc = makeProcessor();
+    const int dirt = p::parameterTarget(p::dirt);
+    setParam(*proc, p::sourceTargetId(gristo::kLfoSourceBase + 2, 3), static_cast<float>(dirt));
+    setParam(*proc, p::sourceAmountId(gristo::kLfoSourceBase + 2, 3), -0.4f);
+    setParam(*proc, p::laneId(p::lfoDejaVu, 2), 0.5f);
+    juce::MemoryBlock state;
+    proc->getStateInformation(state);
+    auto other = makeProcessor();
+    other->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    CHECK(juce::roundToInt(getParam(*other, p::sourceTargetId(gristo::kLfoSourceBase + 2, 3))) == dirt);
+    CHECK(std::abs(getParam(*other, p::sourceAmountId(gristo::kLfoSourceBase + 2, 3)) + 0.4f) < 1e-4f);
+    CHECK(std::abs(getParam(*other, p::laneId(p::lfoDejaVu, 2)) - 0.5f) < 1e-4f);
+    const Run run = play(*other, 400);
+    CHECK(run.nonFinite == 0 && run.unpaired == 0);
+}

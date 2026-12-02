@@ -283,7 +283,8 @@ void ModDropTarget::itemDropped(const SourceDetails& details)
 {
     setDropHover(false);
     const int lane = details.description.toString().fromFirstOccurrenceOf(kDragPrefix, false, false).getIntValue();
-    if (onLaneDropped && lane >= 0 && lane < gristo::kNumModLanes)
+    const bool lfo = lane >= gristo::kLfoSourceBase && lane < gristo::kNumModSources;
+    if (onLaneDropped && ((lane >= 0 && lane < gristo::kNumModLanes) || lfo))
         onLaneDropped(lane);
 }
 
@@ -1237,10 +1238,77 @@ void LaneHandle::setLane(int lane)
     repaint();
 }
 
+juce::Colour modSourceColour(int source)
+{
+    if (source >= gristo::kLfoSourceBase && source < gristo::kNumModSources)
+        return lfoColours[source - gristo::kLfoSourceBase];
+    return source >= 0 && source < gristo::kNumModLanes ? laneColours[source] : colours::accent;
+}
+
+void LfoView::paint(juce::Graphics& g)
+{
+    namespace p = gristo::params;
+    auto raw = [this](const juce::String& base) { return processor_.state.getRawParameterValue(p::laneId(base, lfo_))->load(); };
+    gristo::LfoParams lfo;
+    lfo.wave = static_cast<gristo::LfoWave>(juce::jlimit(0, static_cast<int>(gristo::LfoWave::Count) - 1, juce::roundToInt(raw(p::lfoWave))));
+    lfo.sync = raw(p::lfoSync) < 0.5f;
+    lfo.rate = juce::roundToInt(raw(p::lfoRate));
+    lfo.hz = raw(p::lfoHz);
+    lfo.dejaVu = raw(p::lfoDejaVu);
+    lfo.length = juce::roundToInt(raw(p::lfoLength));
+    lfo.seed = 0x1F0u + static_cast<std::uint32_t>(lfo_) * 7919u; // as the reader seeds it
+    lfo.bpm = processor_.displayBpm.load();
+
+    const auto area = getLocalBounds().toFloat().reduced(1.0f);
+    g.setColour(colours::background);
+    g.fillRoundedRectangle(area, 6.0f);
+    // Four bars, starting at the bar group the song is in (the same window as it plays).
+    constexpr int kSteps = 4 * gristo::kStepsPerBar;
+    const bool playing = processor_.displayPlaying.load();
+    const double heard = processor_.heardPpq() * gristo::kStepsPerBeat;
+    const double start = playing ? std::floor(heard / kSteps) * kSteps : 0.0;
+    const auto inner = area.reduced(4.0f, 5.0f);
+    for (int bar = 0; bar <= 4; ++bar)
+    {
+        g.setColour(colours::outline.withAlpha(bar == 0 || bar == 4 ? 0.0f : 0.8f));
+        g.drawVerticalLine(juce::roundToInt(inner.getX() + inner.getWidth() * bar / 4.0f), inner.getY(), inner.getBottom());
+    }
+    g.setColour(colours::outline.withAlpha(0.5f));
+    g.drawHorizontalLine(juce::roundToInt(inner.getCentreY()), inner.getX(), inner.getRight());
+    juce::Path wave;
+    const int points = juce::jmax(2, static_cast<int>(inner.getWidth()));
+    for (int i = 0; i < points; ++i)
+    {
+        const double step = start + kSteps * static_cast<double>(i) / (points - 1);
+        const float y = inner.getCentreY() - 0.5f * inner.getHeight() * gristo::lfoValue(lfo, step);
+        const float x = inner.getX() + static_cast<float>(i);
+        if (i == 0)
+            wave.startNewSubPath(x, y);
+        else
+            wave.lineTo(x, y);
+    }
+    const auto colour = lfoColours[juce::jlimit(0, gristo::kNumLfos - 1, lfo_)];
+    g.setColour(colour);
+    g.strokePath(wave, juce::PathStrokeType(1.8f));
+    if (playing)
+    {
+        const float x = inner.getX() + static_cast<float>((heard - start) / kSteps) * inner.getWidth();
+        g.setColour(juce::Colours::white.withAlpha(0.5f));
+        g.drawVerticalLine(juce::roundToInt(x), inner.getY(), inner.getBottom());
+        g.setColour(colour);
+        g.fillEllipse(x - 3.5f, inner.getCentreY() - 0.5f * inner.getHeight() * gristo::lfoValue(lfo, heard) - 3.5f, 7.0f, 7.0f);
+    }
+    g.setColour(colours::dim);
+    g.setFont(juce::FontOptions(10.0f));
+    g.drawText("4 bars", area.reduced(8.0f, 3.0f), juce::Justification::topRight);
+}
+
 void LaneHandle::paint(juce::Graphics& g)
 {
     const auto area = getLocalBounds().toFloat().reduced(1.0f);
-    const auto colour = laneColours[lane_];
+    const auto colour = modSourceColour(lane_);
+    const bool lfo = lane_ >= gristo::kLfoSourceBase;
+    const int number = (lfo ? lane_ - gristo::kLfoSourceBase : lane_) + 1;
     g.setColour(colour.withAlpha(armed_ ? 0.9f : isMouseOver() ? 0.35f : 0.2f));
     g.fillRoundedRectangle(area, 12.0f);
     g.setColour(colour);
@@ -1251,10 +1319,10 @@ void LaneHandle::paint(juce::Graphics& g)
     g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
     if (compact_)
     {
-        g.drawText("L" + juce::String(lane_ + 1), area.withTrimmedLeft(area.getHeight() - 4.0f), juce::Justification::centredLeft);
+        g.drawText((lfo ? "O" : "L") + juce::String(number), area.withTrimmedLeft(area.getHeight() - 4.0f), juce::Justification::centredLeft);
         return;
     }
-    g.drawText("Drag lane " + juce::String(lane_ + 1) + " to a knob", area.withTrimmedLeft(area.getHeight()), juce::Justification::centredLeft);
+    g.drawText("Drag to a knob", area.withTrimmedLeft(area.getHeight()), juce::Justification::centredLeft);
 }
 
 void LaneHandle::mouseUp(const juce::MouseEvent& e)

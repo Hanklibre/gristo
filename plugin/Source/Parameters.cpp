@@ -59,11 +59,15 @@ juce::String laneId(const juce::String& base, int lane) { return cachedId(base, 
 juce::String slotId(const juce::String& base, int lane, int slot) { return cachedId(base, lane, slot); }
 juce::String sourceTargetId(int source, int slot)
 {
-    return source < kNumModLanes ? slotId(modTarget, source, slot) : slotId(macroTarget, source - kNumModLanes, slot);
+    return source < kNumModLanes     ? slotId(modTarget, source, slot)
+           : source < kLfoSourceBase ? slotId(macroTarget, source - kNumModLanes, slot)
+                                     : slotId(lfoTarget, source - kLfoSourceBase, slot);
 }
 juce::String sourceAmountId(int source, int slot)
 {
-    return source < kNumModLanes ? slotId(modAmount, source, slot) : slotId(macroAmount, source - kNumModLanes, slot);
+    return source < kNumModLanes     ? slotId(modAmount, source, slot)
+           : source < kLfoSourceBase ? slotId(macroAmount, source - kNumModLanes, slot)
+                                     : slotId(lfoAmount, source - kLfoSourceBase, slot);
 }
 
 namespace {
@@ -89,6 +93,17 @@ float load(const juce::AudioProcessorValueTreeState& s, const juce::String& id)
                     return range.snapToLegalValue(range.convertFrom0to1(moved));
                 }
     return raw;
+}
+
+// A routing's amount, as the slot shows it: "+50%", "-25%".
+juce::AudioParameterFloatAttributes amountAttributes()
+{
+    return juce::AudioParameterFloatAttributes()
+        .withStringFromValueFunction([](float v, int) {
+            const int pct = juce::roundToInt(v * 100.0f);
+            return (pct > 0 ? "+" : "") + juce::String(pct) + "%";
+        })
+        .withValueFromStringFunction([](const juce::String& t) { return t.getFloatValue() / 100.0f; });
 }
 
 std::unique_ptr<juce::AudioParameterFloat> floatParam(const juce::String& id, const juce::String& name,
@@ -400,13 +415,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
             const juce::String slotName = laneName + " Slot " + juce::String(slot + 1);
             layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID { slotId(modTarget, lane, slot), kVersion }, slotName + " Target",
                                                                  0, kMaxTargets - 1, 0, targetAttributes));
-            auto attributes = juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) {
-                const int pct = juce::roundToInt(v * 100.0f);
-                return (pct > 0 ? "+" : "") + juce::String(pct) + "%";
-            }).withValueFromStringFunction([](const juce::String& t) { return t.getFloatValue() / 100.0f; });
             layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { slotId(modAmount, lane, slot), kVersion },
                                                                    slotName + " Amount", juce::NormalisableRange<float> { -1.0f, 1.0f }, 0.0f,
-                                                                   attributes));
+                                                                   amountAttributes()));
         }
     }
     for (int m = 0; m < kNumMacros; ++m)
@@ -419,7 +430,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
             layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID { slotId(macroTarget, m, slot), kVersion }, slotName + " Target",
                                                                  0, kMaxTargets - 1, 0, targetAttributes));
             layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { slotId(macroAmount, m, slot), kVersion },
-                                                                   slotName + " Amount", juce::NormalisableRange<float> { -1.0f, 1.0f }, 0.0f));
+                                                                   slotName + " Amount", juce::NormalisableRange<float> { -1.0f, 1.0f }, 0.0f,
+                                                                   amountAttributes()));
         }
     }
     // Added later: at the end, so saved routings to the parameters above keep pointing
@@ -520,6 +532,38 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { chordStabMute, kVersion }, "Chord Stab Triggers",
                                                             juce::StringArray { "Pre mute/solo", "Post mute/solo" }, 0));
     layout.add(percentParam(chordComp, "Chord Comp", 0.0f));
+    for (int k = 0; k < kNumLfos; ++k)
+    {
+        const juce::String name = "LFO " + juce::String(k + 1);
+        juce::StringArray waves, rates;
+        for (int w = 0; w < static_cast<int>(LfoWave::Count); ++w)
+            waves.add(lfoWaveName(static_cast<LfoWave>(w)));
+        for (int r = 0; r < kNumLfoSyncRates; ++r)
+            rates.add(lfoSyncRateName(r));
+        layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { laneId(lfoWave, k), kVersion }, name + " Wave", waves, 0));
+        layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { laneId(lfoSync, k), kVersion }, name + " Clock",
+                                                                juce::StringArray { "Synced", "Free" }, 0));
+        layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { laneId(lfoRate, k), kVersion }, name + " Rate", rates, 8));
+        juce::NormalisableRange<float> hz { 0.02f, 20.0f };
+        hz.setSkewForCentre(1.0f);
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID { laneId(lfoHz, k), kVersion }, name + " Hz", hz, 0.5f,
+            juce::AudioParameterFloatAttributes().withLabel("Hz").withStringFromValueFunction([](float v, int) {
+                return v < 1.0f ? juce::String(v, 2) + " Hz" : juce::String(v, 1) + " Hz";
+            })));
+        layout.add(percentParam(laneId(lfoDejaVu, k), name + " Deja Vu", 0.0f));
+        layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID { laneId(lfoLength, k), kVersion }, name + " Length", 1,
+                                                             kMaxDejaVuLength, 8));
+        for (int slot = 0; slot < kModSlotsPerLane; ++slot)
+        {
+            const juce::String slotName = name + " Slot " + juce::String(slot + 1);
+            layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID { slotId(lfoTarget, k, slot), kVersion }, slotName + " Target",
+                                                                 0, kMaxTargets - 1, 0, targetAttributes));
+            layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { slotId(lfoAmount, k, slot), kVersion },
+                                                                   slotName + " Amount", juce::NormalisableRange<float> { -1.0f, 1.0f }, 0.0f,
+                                                                   amountAttributes()));
+        }
+    }
     return layout;
 }
 
@@ -591,6 +635,24 @@ EngineParams readEngineParams(const juce::AudioProcessorValueTreeState& s, const
         {
             l.slots[static_cast<size_t>(slot)].target = static_cast<int>(load(s, slotId(macroTarget, m, slot)));
             l.slots[static_cast<size_t>(slot)].amount = load(s, slotId(macroAmount, m, slot));
+        }
+    }
+    for (int k = 0; k < kNumLfos; ++k)
+    {
+        ModLane& l = p.modulation.lanes[static_cast<size_t>(kLfoSourceBase + k)];
+        l.isLfo = true;
+        LfoParams& lfo = l.lfo;
+        lfo.wave = static_cast<LfoWave>(juce::jlimit(0, static_cast<int>(LfoWave::Count) - 1, static_cast<int>(load(s, laneId(lfoWave, k)))));
+        lfo.sync = load(s, laneId(lfoSync, k)) < 0.5f;
+        lfo.rate = juce::jlimit(0, kNumLfoSyncRates - 1, static_cast<int>(load(s, laneId(lfoRate, k))));
+        lfo.hz = load(s, laneId(lfoHz, k));
+        lfo.dejaVu = load(s, laneId(lfoDejaVu, k));
+        lfo.length = juce::jlimit(1, kMaxDejaVuLength, static_cast<int>(load(s, laneId(lfoLength, k))));
+        lfo.seed = 0x1F0u + static_cast<std::uint32_t>(k) * 7919u; // each LFO its own random line
+        for (int slot = 0; slot < kModSlotsPerLane; ++slot)
+        {
+            l.slots[static_cast<size_t>(slot)].target = static_cast<int>(load(s, slotId(lfoTarget, k, slot)));
+            l.slots[static_cast<size_t>(slot)].amount = load(s, slotId(lfoAmount, k, slot));
         }
     }
     for (int a = 0; a < kNumArps; ++a)
@@ -886,7 +948,7 @@ void registerParameterTargets(const juce::AudioProcessor& processor)
     static std::once_flag once;
     std::call_once(once, [&processor] {
     auto& table = targetTable();
-    static const char* const excluded[] = { "modTgt", "modAmt", "macTgt", "macAmt", "note", "chan", "arpChan", "arpShift", "chChan", "chShift",
+    static const char* const excluded[] = { "modTgt", "modAmt", "macTgt", "macAmt", "lfoTgt", "lfoAmt", "note", "chan", "arpChan", "arpShift", "chChan", "chShift",
                                             "kitOn", "freeRun", "partSolo", "sepOuts", "chLoop", "chFrozen" };
     for (auto* param : processor.getParameters())
         if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(param))

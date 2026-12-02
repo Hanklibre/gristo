@@ -4,6 +4,8 @@
 #include "gristo/Types.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <string>
 
 namespace gristo {
@@ -13,9 +15,14 @@ namespace gristo {
 
 constexpr int kNumModLanes = 4;
 // Macro knobs are modulation sources too: a "lane" that holds one value. Sources
-// 0..3 are the drawn lanes, 4..11 the macros.
+// 0..3 are the drawn lanes, 4..11 the macros, 12..14 the LFOs.
 constexpr int kNumMacros = 8;
-constexpr int kNumModSources = kNumModLanes + kNumMacros;
+constexpr int kNumLfos = 3;
+constexpr int kLfoSourceBase = kNumModLanes + kNumMacros;
+constexpr int kNumModSources = kNumModLanes + kNumMacros + kNumLfos;
+// Which kinds of source a sum takes in (Engine::modulationAt).
+constexpr int kLaneSources = 1, kMacroSources = 2, kLfoSources = 4, kAllSources = 7;
+inline int sourceKind(int source) { return source < kNumModLanes ? kLaneSources : source < kLfoSourceBase ? kMacroSources : kLfoSources; }
 constexpr int kModSlotsPerLane = 4;
 constexpr int kModPointsPerBar = kStepsPerBar;
 constexpr int kMaxModBars = 4;
@@ -82,6 +89,35 @@ std::string targetName(int target);
 float targetRange(int target);
 } // namespace mod
 
+// The LFOs: the usual waves, and random ones with Marbles' DEJA VU. A random wave draws
+// a new value every cycle; Deja vu makes it remember: at 0 every value is new, towards
+// the middle values come back more and more often, at the middle a loop of Length
+// values repeats exactly, and past it the loop is kept but read out of order.
+// Synced: a cycle is a note value. Free: a rate in Hz, its phase counted from the
+// song's start (so it plays the same every time the song plays).
+enum class LfoWave : int { Sine = 0, Triangle, RampUp, RampDown, Square, Random, SmoothRandom, Count };
+const char* lfoWaveName(LfoWave wave);
+constexpr int kNumLfoSyncRates = 13;
+double lfoSyncSteps(int rate);       // a cycle in 16ths
+const char* lfoSyncRateName(int rate); // "1/16" .. "16 bars"
+constexpr int kMaxDejaVuLength = 16;
+
+struct LfoParams
+{
+    LfoWave wave = LfoWave::Sine;
+    bool sync = true;
+    int rate = 8;           // index into the synced rates (8 = 1 bar)
+    float hz = 0.5f;        // free rate
+    float dejaVu = 0.0f;    // 0..1, 0.5 = a locked loop
+    int length = 8;         // the loop, in values (1..16)
+    std::uint32_t seed = 1;
+    double bpm = 120.0;     // to count a free LFO's seconds from 16ths
+};
+// The LFO at a (fractional) 16th step: -1..1.
+float lfoValue(const LfoParams& p, double step);
+// The random wave's n-th value (0..1), with Deja vu.
+float dejaVuValue(const LfoParams& p, std::int64_t n);
+
 struct ModSlot
 {
     int target = mod::kNone;
@@ -102,13 +138,23 @@ struct ModLane
     std::array<ModSlot, kModSlotsPerLane> slots {};
     LaneWave wave = LaneWave::Drawn;
     int lfoRate = 3; // index into kLfoCycleSteps
+    // One of the LFO sources: its output is bipolar (-1..1), around the knob.
+    bool isLfo = false;
+    LfoParams lfo;
 
     int numPoints() const { return std::clamp(bars, 1, kMaxModBars) * kModPointsPerBar; }
     float valueAt(std::int64_t absoluteStep) const
     {
+        if (isLfo)
+            return lfoValue(lfo, static_cast<double>(absoluteStep));
         if (wave == LaneWave::Drawn)
             return points[static_cast<size_t>(floorMod(absoluteStep, numPoints()))];
         return lfoAt(absoluteStep);
+    }
+    // Between steps: an LFO moves smoothly; a lane holds its step.
+    float valueAtTime(double step) const
+    {
+        return isLfo ? lfoValue(lfo, step) : valueAt(static_cast<std::int64_t>(std::floor(step)));
     }
     float lfoAt(std::int64_t absoluteStep) const; // 0..1, sampled at the 16th
 };

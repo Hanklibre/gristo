@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <iterator>
 #include <map>
+#include <set>
 
 using namespace gristo;
 
@@ -683,4 +684,103 @@ TEST("triggers: muted drums still step the arps and stabs (pre), or stop (post m
     p.arps[0].triggersFollowMute = true;
     p.chords.stabsFollowMute = true;
     CHECK(count(kArpVoiceBase) == 0 && count(kChordVoice) == 0); // post: silent drums step nothing
+}
+
+TEST("LFOs: the waves, synced and free, bounded and the same every time")
+{
+    LfoParams p;
+    p.sync = true;
+    p.rate = 8; // 1 bar: 16 steps a cycle
+    CHECK(lfoSyncSteps(p.rate) == 16.0);
+    p.wave = LfoWave::Sine;
+    CHECK_NEAR(lfoValue(p, 0.0), 0.0f, 1e-5);
+    CHECK_NEAR(lfoValue(p, 4.0), 1.0f, 1e-5);   // a quarter of the way: the top
+    CHECK_NEAR(lfoValue(p, 12.0), -1.0f, 1e-5); // three quarters: the bottom
+    CHECK_NEAR(lfoValue(p, 3.0), lfoValue(p, 19.0), 1e-5);
+    p.wave = LfoWave::RampUp;
+    CHECK_NEAR(lfoValue(p, 8.0), 0.0f, 1e-5);
+    p.wave = LfoWave::Square;
+    CHECK(lfoValue(p, 2.0) == 1.0f && lfoValue(p, 10.0) == -1.0f);
+    p.wave = LfoWave::Triangle;
+    CHECK_NEAR(lfoValue(p, 0.0), -1.0f, 1e-5);
+    CHECK_NEAR(lfoValue(p, 8.0), 1.0f, 1e-5);
+
+    // Free: 1 Hz at 120 bpm is a cycle every two beats (8 steps), whatever the note values.
+    p.sync = false;
+    p.hz = 1.0f;
+    p.bpm = 120.0;
+    p.wave = LfoWave::Sine;
+    CHECK_NEAR(lfoValue(p, 2.0), 1.0f, 1e-4);
+    CHECK_NEAR(lfoValue(p, 1.0), lfoValue(p, 9.0), 1e-4);
+    p.bpm = 60.0; // at half the tempo a step lasts twice as long: the same Hz, half the steps
+    CHECK_NEAR(lfoValue(p, 1.0), 1.0f, 1e-4);
+
+    for (int w = 0; w < static_cast<int>(LfoWave::Count); ++w)
+    {
+        p.wave = static_cast<LfoWave>(w);
+        for (double s = 0.0; s < 200.0; s += 0.37)
+        {
+            const float v = lfoValue(p, s);
+            CHECK(v >= -1.0f && v <= 1.0f);
+            CHECK(v == lfoValue(p, s));
+        }
+    }
+    // Smooth random glides: no jumps between neighbouring moments.
+    p.wave = LfoWave::SmoothRandom;
+    float biggest = 0.0f;
+    for (double s = 0.0; s < 64.0; s += 0.05)
+        biggest = std::max(biggest, std::abs(lfoValue(p, s + 0.05) - lfoValue(p, s)));
+    CHECK(biggest < 0.2f);
+}
+
+TEST("LFOs: Deja vu goes from always new, to a locked loop of Length, to the loop out of order")
+{
+    LfoParams p;
+    p.length = 5;
+    auto repeats = [&p](float dejaVu) {
+        p.dejaVu = dejaVu;
+        int same = 0;
+        for (std::int64_t n = 5; n < 2005; ++n)
+            same += dejaVuValue(p, n) == dejaVuValue(p, n - p.length) ? 1 : 0;
+        return same;
+    };
+    CHECK(repeats(0.0f) == 0);     // every value new
+    CHECK(repeats(0.5f) == 2000);  // the loop, exactly
+    const int some = repeats(0.3f);
+    CHECK_MSG(some > 400 && some < 1900, some << " of 2000 came back");
+    CHECK(repeats(0.4f) > some);   // more deja vu, more coming back
+
+    // Past the middle: only the loop's own values, but not in order.
+    p.dejaVu = 0.5f;
+    std::set<float> loop;
+    for (std::int64_t n = 0; n < p.length; ++n)
+        loop.insert(dejaVuValue(p, n));
+    p.dejaVu = 0.9f;
+    int inLoop = 0, inOrder = 0;
+    for (std::int64_t n = 0; n < 1000; ++n)
+    {
+        inLoop += loop.count(dejaVuValue(p, n)) ? 1 : 0;
+        p.dejaVu = 0.5f;
+        const float ordered = dejaVuValue(p, n);
+        p.dejaVu = 0.9f;
+        inOrder += dejaVuValue(p, n) == ordered ? 1 : 0;
+    }
+    CHECK(inLoop == 1000);
+    CHECK(inOrder < 700);
+}
+
+TEST("LFOs: they move what they are routed to, swinging around it")
+{
+    EngineParams p = busyParams();
+    ModLane& lfo = p.modulation.lanes[static_cast<size_t>(kLfoSourceBase)];
+    lfo.isLfo = true;
+    lfo.lfo.wave = LfoWave::Square;
+    lfo.lfo.rate = 8; // a bar: half up, half down
+    lfo.slots[0] = { mod::kFill + Kick, 0.5f };
+    Engine e;
+    e.setParams(p);
+    CHECK_NEAR(e.modulationAt(mod::kFill + Kick, 2.0), 0.5f, 1e-6);
+    CHECK_NEAR(e.modulationAt(mod::kFill + Kick, 10.0), -0.5f, 1e-6);
+    CHECK(e.modulationAt(mod::kFill + Kick, 2.0, kLaneSources | kMacroSources) == 0.0f); // left out when asked
+    CHECK(e.effectiveParams(2).pattern.fill[Kick] > e.effectiveParams(10).pattern.fill[Kick]);
 }

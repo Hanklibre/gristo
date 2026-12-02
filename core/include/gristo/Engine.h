@@ -110,11 +110,12 @@ public:
     // monotonic.
     EngineParams effectiveParams(std::int64_t step) const;
 
-    // Sum of (amount x lane value) routed to a target at a step (unscaled, -4..4).
-    // `firstSource` = kNumModLanes leaves the drawn lanes out (macros only: they also
-    // act while the transport is stopped). Sources from `endSource` on are left out too
-    // (a macro moved by a lane hears only the lanes, so macros never chase each other).
-    float modulationAt(int target, std::int64_t step, int firstSource = 0, int endSource = kNumModSources) const;
+    // Sum of (amount x source value) routed to a target at a (fractional) step,
+    // unscaled. `sources` picks the kinds that count (kLaneSources, kMacroSources,
+    // kLfoSources): stopped, only the macros act; a macro's own knob hears only the
+    // lanes and LFOs, so macros never chase each other. Between steps the LFOs move
+    // smoothly and the lanes hold.
+    float modulationAt(int target, double step, int sources = kAllSources) const;
 
     // Maps a normalized velocity into a voice's velocity range.
     float mapVelocity(int voice, float normalized) const;

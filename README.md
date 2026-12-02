@@ -80,6 +80,23 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
   arps), the arps on channels 1, 2 and 4 (3 is the chords) with an Out Shift each, plus the built-in
   sounds, so it makes sound straight away.
 
+### Three LFOs
+
+* **LFO 1-3**, tabs beside the four lanes: Sine, Triangle, Ramp up, Ramp down, Square,
+  Random and Smooth random. **Synced** (1/16 to 16 bars, with triplets and dotted
+  values) or **Free** (0.02 to 20 Hz, counted from the song's start, so a song plays
+  the same every time). They swing either side of the knob they move, and the panel
+  draws the next four bars of the wave with the playhead.
+* **Deja vu** and **Length** (the random waves), as on Marbles: at 0 every value is
+  new; towards the middle values come back more and more often; at the middle a loop
+  of 1-16 values repeats exactly; past it the loop plays out of order.
+* They reach everything a lane reaches: drag "Drag to a knob" onto any knob (or
+  right-click a knob: "Modulate with LFO"), or pick targets in the routing. That
+  includes every drum's own sound (Tune, Decay, Body...), which the lanes reach too.
+  On the sounds (filters, levels, sends) an LFO moves smoothly, also inside big host
+  buffers; on the pattern it acts per 16th. LFOs can move the macros; macros don't
+  move macros.
+
 ### Better-sounding kits and synths, Comp, lanes on the macros, a cleaner layout
 
 * **Every drum kit revoiced and balanced.** Measured every kit drum (spectral balance,

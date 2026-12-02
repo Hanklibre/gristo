@@ -619,7 +619,23 @@ private:
     float lastValue_ = 0.0f;
 };
 
-// Drag source for a lane: drop it on a knob to route the lane there.
+// A modulation source's colour: the lanes', the macros' (the accent), the LFOs'.
+juce::Colour modSourceColour(int source);
+
+// An LFO's wave over a few bars, with the playhead: what it will do, before routing it.
+class LfoView : public juce::Component
+{
+public:
+    explicit LfoView(GristoProcessor& processor) : processor_(processor) {}
+    void setLfo(int lfo) { lfo_ = lfo; repaint(); }
+    void paint(juce::Graphics&) override;
+
+private:
+    GristoProcessor& processor_;
+    int lfo_ = 0;
+};
+
+// Drag source for a lane or an LFO: drop it on a knob to route it there.
 class LaneHandle : public juce::Component
 {
 public:

@@ -223,6 +223,7 @@ private:
         int octaves[gristo::sound::kNumSynths] {};
         bool latch[gristo::kNumArps] {};
         bool kitOn = true, freeRun = false, soundModulated = false, separateOuts = false;
+        bool lfoOnSound = false; // an LFO routed to a sound setting: it is followed between the steps
         float kitGain = 0.7f, freeTempo = 95.0f;
     };
     void parameterChanged(const juce::String& id, float value) override;
@@ -236,7 +237,7 @@ private:
     std::array<bool, gristo::kNumModSources * gristo::kModSlotsPerLane> parameterTargetIsMacro_ {};
     int parameterTargetCount_ = 0;
     bool parameterOffsetsStale_ = false;
-    void applySoundSettings(std::int64_t step, bool playing); // lanes applied to the sound knobs at `step`
+    void applySoundSettings(double step, bool playing); // lanes and LFOs on the sound knobs at a (fractional) 16th
     Settings settings_;
 
     void timerCallback() override; // message thread: undo history, scenes, macro CCs

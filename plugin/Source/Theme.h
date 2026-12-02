@@ -37,6 +37,8 @@ inline const juce::Colour voiceColours[gristo::kNumVoices] = {
 inline const juce::Colour laneColours[gristo::kNumModLanes] = {
     juce::Colour(0xff4fc3f7), juce::Colour(0xffba68c8), juce::Colour(0xff81c784), juce::Colour(0xffff8a65),
 };
+// The LFOs: apart from the lanes and the arps.
+inline const juce::Colour lfoColours[gristo::kNumLfos] = { juce::Colour(0xff4db6ac), juce::Colour(0xff7986cb), juce::Colour(0xffb0bec5) };
 
 // Distinct from the lane colours, so lane rings stay readable on every arp page.
 inline const juce::Colour arpColours[gristo::kNumArps] = { juce::Colour(0xfff06292), juce::Colour(0xff9ccc65), juce::Colour(0xffffee58) };

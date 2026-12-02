@@ -93,6 +93,7 @@ private:
 
     // Modulation
     void selectLane(int lane);
+    void selectAnySource(int source); // a lane's or an LFO's tab, or a macro's routing
     void assignLane(int lane, int target);
     void makeTarget(juce::Component& widget, ModDropTarget& dropTarget, int target);
     // Right-click on a knob. `macro` >= 0: the knob is that macro (it can be moved by a
@@ -358,6 +359,18 @@ private:
     juce::TextButton shapesButton_;
     SlotRow slots_[gristo::kModSlotsPerLane];
     int selectedLane_ = 0;
+    // The LFOs: a tab each beside the lanes; picked, their controls and wave take the
+    // lane editor's place.
+    juce::TextButton lfoTabs_[gristo::kNumLfos];
+    LfoView lfoView_;
+    juce::ComboBox lfoWaveBox_, lfoClockBox_, lfoRateBox_;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> lfoWaveAttachment_, lfoClockAttachment_, lfoRateAttachment_;
+    juce::Slider lfoHz_, lfoDejaVu_, lfoLength_;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> lfoHzAttachment_, lfoDejaVuAttachment_, lfoLengthAttachment_;
+    int selectedLfo_ = -1; // -1: a lane is shown
+    void setupLfos();
+    void selectLfo(int lfo);
+    void updateModulationPanel(); // lane or LFO controls, per what is picked (Edit only)
 
     // Target -> widget that shows its modulation
     std::array<ModSlider*, gristo::mod::kNumTargets> targetSliders_ {};

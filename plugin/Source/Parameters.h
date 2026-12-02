@@ -228,6 +228,15 @@ inline const juce::String chordReset = "chReset";    // the progression's way ba
 inline const juce::String arpTrigMute = "arpTrigMute"; // per arp: triggers pre (0) or post (1) mute/solo
 inline const juce::String chordStabMute = "chStabMute";
 inline const juce::String chordComp = "chComp"; // how much the chords improvise their rhythm (grace notes, answers)
+// The LFOs (per LFO k: lfoWave<k>...; their slots lfoTgt<k>_<slot> / lfoAmt<k>_<slot>).
+inline const juce::String lfoWave = "lfoWave";
+inline const juce::String lfoSync = "lfoSync";     // 0 synced to the tempo, 1 free (Hz)
+inline const juce::String lfoRate = "lfoRate";     // synced: a note value
+inline const juce::String lfoHz = "lfoHz";         // free: Hz
+inline const juce::String lfoDejaVu = "lfoDejaVu";
+inline const juce::String lfoLength = "lfoLen";
+inline const juce::String lfoTarget = "lfoTgt";
+inline const juce::String lfoAmount = "lfoAmt";
 inline const juce::String voiceLock = "lock";        // per drum: keeps its groove (plays its ring)
 inline const juce::String chordProgBeats = "chProgBeats"; // per slot: its length in quarters, 0 = the chord length
 constexpr int kLegacyProgressionSlots = 8; // the first eight slots sit where they always did in the layout

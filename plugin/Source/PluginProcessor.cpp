@@ -94,9 +94,14 @@ void GristoProcessor::refreshSettings()
         c.freeRun = value(p::freeRun) > 0.5f;
         c.freeTempo = value(p::freeTempo);
         c.soundModulated = false;
+        c.lfoOnSound = false;
         for (const auto& lane : c.engine.modulation.lanes)
             for (const auto& slot : lane.slots)
-                c.soundModulated = c.soundModulated || (slot.target >= gristo::mod::kSoundBase && std::abs(slot.amount) > 0.0f);
+            {
+                const bool sound = slot.target >= gristo::mod::kSoundBase && slot.target < gristo::mod::kNumTargets && std::abs(slot.amount) > 0.0f;
+                c.soundModulated = c.soundModulated || sound;
+                c.lfoOnSound = c.lfoOnSound || (sound && lane.isLfo);
+            }
         parameterTargetCount_ = 0;
         for (const auto& lane : c.engine.modulation.lanes)
             for (const auto& slot : lane.slots)
@@ -135,6 +140,8 @@ void GristoProcessor::readSettings()
 {
     auto& c = settings_;
     c.engine = p::readEngineParams(state, modPoints, &stepEdits, &circleSteps);
+    for (int k = 0; k < gristo::kNumLfos; ++k) // a free LFO counts its seconds at the song's tempo
+        c.engine.modulation.lanes[static_cast<size_t>(gristo::kLfoSourceBase + k)].lfo.bpm = lastBpm_;
     // A muted arp or chord part keeps playing inside (its pre-fader Beads send and Rings
     // still hear it); the mixer silences its sound and the MIDI out leaves its notes out.
     for (int arp = 0; arp <= gristo::kNumArps; ++arp)
@@ -157,14 +164,14 @@ void GristoProcessor::applyParameterModulation(std::int64_t step, bool playing)
 {
     if (parameterTargetCount_ == 0)
         return;
-    const int firstSource = playing ? 0 : gristo::kNumModLanes; // stopped: macros only
+    const int sources = playing ? gristo::kAllSources : gristo::kMacroSources; // stopped: macros only
     p::ParamOffsets offsets;
     bool moved = parameterOffsetsStale_;
     for (int i = 0; i < parameterTargetCount_; ++i)
     {
         const int target = parameterTargets_[static_cast<size_t>(i)];
         const bool macro = parameterTargetIsMacro_[static_cast<size_t>(i)];
-        const float offset = engine_.modulationAt(target, step, firstSource, macro ? gristo::kNumModLanes : gristo::kNumModSources);
+        const float offset = engine_.modulationAt(target, static_cast<double>(step), macro ? sources & ~gristo::kMacroSources : sources);
         moved = moved || std::abs(offset - parameterOffsets_[static_cast<size_t>(i)]) > 1.0e-4f;
         parameterOffsets_[static_cast<size_t>(i)] = offset;
         offsets.entries[static_cast<size_t>(i)] = { &p::parameterTargetId(target), offset };
@@ -179,14 +186,14 @@ void GristoProcessor::applyParameterModulation(std::int64_t step, bool playing)
     engine_.setParams(settings_.engine);
 }
 
-void GristoProcessor::applySoundSettings(std::int64_t step, bool playing)
+void GristoProcessor::applySoundSettings(double step, bool playing)
 {
     namespace mod = gristo::mod;
     const auto& c = settings_;
-    // Stopped: the drawn lanes rest, the macros still act.
-    const int firstSource = playing ? 0 : gristo::kNumModLanes;
+    // Stopped: the lanes and LFOs rest, the macros still act.
+    const int sources = playing ? gristo::kAllSources : gristo::kMacroSources;
     auto lane = [&](int target) {
-        return c.soundModulated ? engine_.modulationAt(target, step, firstSource) * mod::targetRange(target) : 0.0f;
+        return c.soundModulated ? engine_.modulationAt(target, step, sources) * mod::targetRange(target) : 0.0f;
     };
     auto unit = [](float v) { return juce::jlimit(0.0f, 1.0f, v); };
 
@@ -420,8 +427,19 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
                 stopAudition();
         }
     }
-    if (block.playing)
+    if (block.playing && block.bpm != lastBpm_)
+    {
         lastBpm_ = block.bpm;
+        bool free = false;
+        for (int k = 0; k < gristo::kNumLfos; ++k)
+        {
+            auto& lfo = settings_.engine.modulation.lanes[static_cast<size_t>(gristo::kLfoSourceBase + k)].lfo;
+            lfo.bpm = lastBpm_;
+            free = free || !lfo.sync;
+        }
+        if (free)
+            engine_.setParams(settings_.engine);
+    }
     // Lanes on the sounds follow the 16th grid inside the block: the settings are
     // applied at the block start and again at every step boundary (the sound engine
     // glides levels, filters and sends in between).
@@ -429,7 +447,7 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     auto nextStep = static_cast<std::int64_t>(std::floor(block.ppqStart * gristo::kStepsPerBeat));
     applyParameterModulation(nextStep, block.playing);
     if (kitOn)
-        applySoundSettings(nextStep, block.playing);
+        applySoundSettings(block.ppqStart * gristo::kStepsPerBeat, block.playing);
     ++nextStep;
     auto boundarySample = [&](std::int64_t step) {
         return static_cast<int>(std::ceil((static_cast<double>(step) / gristo::kStepsPerBeat - block.ppqStart) / beatsPerSample));
@@ -483,13 +501,30 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     // Arp / chord part (0..kNumArps, the chords last) -> its synth.
     auto synthOf = [](int part) { return part == gristo::kNumArps ? gristo::sound::kChordSynth : gristo::mod::synthOfArp(part); };
+    // An LFO on a sound moves smoothly: between the steps the sound settings follow it
+    // every kLfoTick samples (the sound engine glides in between).
+    constexpr int kLfoTick = 128;
+    const bool lfoTicks = stepwise && settings_.lfoOnSound;
+    int nextTick = kLfoTick;
     auto renderWithSteps = [&](int end) {
-        while (stepwise && boundarySample(nextStep) < end)
+        while (stepwise)
         {
-            renderKitTo(std::max(rendered, boundarySample(nextStep)));
-            applyParameterModulation(nextStep, true);
-            applySoundSettings(nextStep, true);
-            ++nextStep;
+            const int boundary = boundarySample(nextStep);
+            const int at = lfoTicks ? std::min(boundary, nextTick) : boundary;
+            if (at >= end)
+                break;
+            renderKitTo(std::max(rendered, at));
+            if (at == boundary)
+            {
+                applyParameterModulation(nextStep, true);
+                applySoundSettings(static_cast<double>(nextStep), true);
+                ++nextStep;
+            }
+            else
+            {
+                applySoundSettings((block.ppqStart + at * beatsPerSample) * gristo::kStepsPerBeat, true);
+                nextTick += kLfoTick;
+            }
         }
         renderKitTo(end);
     };
@@ -1405,7 +1440,7 @@ void GristoProcessor::clearScene(int scene)
 }
 
 namespace {
-bool isRouteParameter(const juce::String& id) { return id.startsWith(p::modTarget) || id.startsWith(p::macroTarget); }
+bool isRouteParameter(const juce::String& id) { return id.startsWith(p::modTarget) || id.startsWith(p::macroTarget) || id.startsWith(p::lfoTarget); }
 } // namespace
 
 void GristoProcessor::auditionChord(int cellCode)

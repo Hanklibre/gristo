@@ -133,6 +133,97 @@ float ModLane::lfoAt(std::int64_t absoluteStep) const
     }
 }
 
+const char* lfoWaveName(LfoWave wave)
+{
+    switch (wave)
+    {
+        case LfoWave::Sine: return "Sine";
+        case LfoWave::Triangle: return "Triangle";
+        case LfoWave::RampUp: return "Ramp up";
+        case LfoWave::RampDown: return "Ramp down";
+        case LfoWave::Square: return "Square";
+        case LfoWave::Random: return "Random";
+        case LfoWave::SmoothRandom: return "Smooth random";
+        case LfoWave::Count: break;
+    }
+    return "";
+}
+
+namespace {
+constexpr double kLfoSyncSteps[kNumLfoSyncRates] = { 1.0, 4.0 / 3.0, 2.0, 3.0, 8.0 / 3.0, 4.0, 6.0, 8.0, 16.0, 32.0, 64.0, 128.0, 256.0 };
+constexpr std::uint32_t kDejaVuValue = 0xDE7A0u, kDejaVuMutate = 0xDE7A1u, kDejaVuJump = 0xDE7A2u, kDejaVuWhere = 0xDE7A3u, kDejaVuOrigin = 0xDE7A4u;
+constexpr std::int64_t kDejaVuMemory = 128; // cycles of the loop a change is remembered for
+} // namespace
+
+double lfoSyncSteps(int rate) { return kLfoSyncSteps[std::clamp(rate, 0, kNumLfoSyncRates - 1)]; }
+
+const char* lfoSyncRateName(int rate)
+{
+    static const char* const names[kNumLfoSyncRates] = { "1/16", "1/8 T", "1/8", "1/8 D", "1/4 T", "1/4", "1/4 D", "1/2", "1 bar",
+                                                        "2 bars", "4 bars", "8 bars", "16 bars" };
+    return names[std::clamp(rate, 0, kNumLfoSyncRates - 1)];
+}
+
+float dejaVuValue(const LfoParams& p, std::int64_t n)
+{
+    // A pure function of n, so any step can be evaluated on its own (seeking, loops,
+    // the display) and every block size gives the same: the loop's slot i, in its c-th
+    // round. Below the middle, each slot is redrawn in a round with chance q (1 at 0, 0
+    // at the middle) and keeps the value of its latest redraw; past the middle, the
+    // loop stays as it is but a step reads a random slot with chance r.
+    const int length = std::clamp(p.length, 1, kMaxDejaVuLength);
+    const float dv = std::clamp(p.dejaVu, 0.0f, 1.0f);
+    const std::int64_t slot = floorMod(n, length), round = floorDiv(n, length);
+    auto origin = [&](std::int64_t s) { return rnd::unit(rnd::hash(p.seed, kDejaVuOrigin, s)); };
+    if (dv <= 0.5f)
+    {
+        const float q = 1.0f - 2.0f * dv;
+        if (q >= 1.0f)
+            return rnd::unit(rnd::hash(p.seed, kDejaVuValue, n));
+        for (std::int64_t c = round; c > round - kDejaVuMemory; --c)
+            if (q > 0.0f && rnd::unit(rnd::hash(p.seed, kDejaVuMutate, c * length + slot)) < q)
+                return rnd::unit(rnd::hash(p.seed, kDejaVuValue, c * length + slot));
+        return origin(slot);
+    }
+    const float r = 2.0f * (dv - 0.5f);
+    const bool jump = rnd::unit(rnd::hash(p.seed, kDejaVuJump, n)) < r;
+    const std::int64_t read = jump ? std::min<std::int64_t>(length - 1, static_cast<std::int64_t>(rnd::unit(rnd::hash(p.seed, kDejaVuWhere, n)) * length)) : slot;
+    return origin(read);
+}
+
+float lfoValue(const LfoParams& p, double step)
+{
+    double cycles = 0.0;
+    if (p.sync)
+        cycles = step / lfoSyncSteps(p.rate);
+    else
+    {
+        const double seconds = step / kStepsPerBeat * 60.0 / std::clamp(p.bpm, 20.0, 400.0);
+        cycles = seconds * std::clamp(static_cast<double>(p.hz), 0.001, 50.0);
+    }
+    const double whole = std::floor(cycles);
+    const float x = static_cast<float>(cycles - whole); // 0 .. <1 inside the cycle
+    const auto n = static_cast<std::int64_t>(whole);
+    switch (p.wave)
+    {
+        case LfoWave::Sine: return std::sin(6.28318530718f * x);
+        case LfoWave::Triangle: return 1.0f - 4.0f * std::abs(x - 0.5f) ;
+        case LfoWave::RampUp: return 2.0f * x - 1.0f;
+        case LfoWave::RampDown: return 1.0f - 2.0f * x;
+        case LfoWave::Square: return x < 0.5f ? 1.0f : -1.0f;
+        case LfoWave::Random: return 2.0f * dejaVuValue(p, n) - 1.0f;
+        case LfoWave::SmoothRandom:
+        {
+            // Eased from one value to the next over the cycle.
+            const float a = dejaVuValue(p, n), b = dejaVuValue(p, n + 1);
+            const float ease = 0.5f - 0.5f * std::cos(3.14159265359f * x);
+            return 2.0f * (a + (b - a) * ease) - 1.0f;
+        }
+        case LfoWave::Count: break;
+    }
+    return 0.0f;
+}
+
 const char* modShapeName(ModShape shape)
 {
     switch (shape)
