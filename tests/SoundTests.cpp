@@ -65,6 +65,36 @@ int zeroCrossings(const std::vector<float>& x, size_t from, size_t to)
     return n;
 }
 
+// The loudest 400 ms, K-weighted (ITU BS.1770 at 48 kHz), in LUFS.
+double momentaryLoudness(const Rendered& out)
+{
+    struct Biquad
+    {
+        double b0, b1, b2, a1, a2, z1 = 0.0, z2 = 0.0;
+        double tick(double x)
+        {
+            const double y = b0 * x + z1;
+            z1 = b1 * x - a1 * y + z2;
+            z2 = b2 * x - a2 * y;
+            return y;
+        }
+    };
+    Biquad shelf[2] { { 1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585 },
+                      { 1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585 } };
+    Biquad hp[2] { { 1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621 }, { 1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621 } };
+    std::vector<double> sum(out.left.size() + 1, 0.0);
+    for (size_t i = 0; i < out.left.size(); ++i)
+    {
+        const double l = hp[0].tick(shelf[0].tick(out.left[i])), r = hp[1].tick(shelf[1].tick(out.right[i]));
+        sum[i + 1] = sum[i] + l * l + r * r;
+    }
+    const size_t window = static_cast<size_t>(0.4 * kRate), hop = static_cast<size_t>(0.01 * kRate);
+    double best = 1e-12;
+    for (size_t from = 0; from + window < sum.size(); from += hop)
+        best = std::max(best, (sum[from + window] - sum[from]) / static_cast<double>(window));
+    return -0.691 + 10.0 * std::log10(best);
+}
+
 } // namespace
 
 TEST("sound: every drum of every kit sounds, stays finite and dies away")
@@ -1602,17 +1632,6 @@ TEST("synth: the Tone knobs at 50% are the design; turned, they change the sound
 
 TEST("synth: the sounds are loudness-matched (within 2 dB, K-weighted)")
 {
-    struct Biquad
-    {
-        double b0, b1, b2, a1, a2, z1 = 0.0, z2 = 0.0;
-        double tick(double x)
-        {
-            const double y = b0 * x + z1;
-            z1 = b1 * x - a1 * y + z2;
-            z2 = b2 * x - a2 * y;
-            return y;
-        }
-    };
     std::vector<double> loudness;
     for (int s = 0; s < static_cast<int>(SynthSound::Count); ++s)
     {
@@ -1645,26 +1664,7 @@ TEST("synth: the sounds are loudness-matched (within 2 dB, K-weighted)")
                 e.noteOn(synth, n, static_cast<float>(n), 0.8f);
             renderInto(e, out, 2.0);
         }
-        // The loudest 400 ms, K-weighted (ITU BS.1770 at 48 kHz).
-        Biquad shelf[2] { { 1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585 },
-                          { 1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585 } };
-        Biquad hp[2] { { 1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621 }, { 1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621 } };
-        std::vector<double> energy(out.left.size());
-        for (size_t i = 0; i < energy.size(); ++i)
-        {
-            const double l = hp[0].tick(shelf[0].tick(out.left[i])), r = hp[1].tick(shelf[1].tick(out.right[i]));
-            energy[i] = l * l + r * r;
-        }
-        const size_t window = static_cast<size_t>(0.4 * kRate), hop = static_cast<size_t>(0.1 * kRate);
-        double best = 1e-12;
-        for (size_t from = 0; from + window <= energy.size(); from += hop)
-        {
-            double sum = 0.0;
-            for (size_t i = from; i < from + window; ++i)
-                sum += energy[i];
-            best = std::max(best, sum / static_cast<double>(window));
-        }
-        loudness.push_back(-0.691 + 10.0 * std::log10(best));
+        loudness.push_back(momentaryLoudness(out));
     }
     std::vector<double> sorted = loudness;
     std::sort(sorted.begin(), sorted.end());
@@ -1697,5 +1697,55 @@ TEST("synth: chords clicked in quick succession keep all their notes, however lo
                 synth.tick();
             CHECK_MSG(synth.heldVoices() == 6, synthSoundName(sound) << " chord " << chord << ": " << synth.heldVoices() << " notes");
         }
+    }
+}
+
+TEST("sound: every kit is balanced and its hats are bright")
+{
+    // One hit of each drum at its default level: snares near the kick, hats well under
+    // it (an open hat louder than the kick buries the groove), and hats with their
+    // energy up high (a first difference keeps most of a bright signal: about 0.9 of
+    // it at 7 kHz, 0.45 at 3.5 kHz).
+    for (int k = 0; k < static_cast<int>(Kit::Count); ++k)
+    {
+        const auto kit = static_cast<Kit>(k);
+        double loudness[kNumDrumVoices] {};
+        double brightness[kNumDrumVoices] {};
+        for (int v = 0; v < kNumDrumVoices; ++v)
+        {
+            SoundEngine e;
+            dryEngine(e);
+            CharacterParams c;
+            c.dirt = 0.0f;
+            c.alive = 0.0f;
+            e.setCharacter(c);
+            KitParams kp;
+            kp.kit = kit;
+            kp.reverbSend = 0.0f;
+            e.setKit(kp);
+            e.triggerDrum(v, 0.9f);
+            Rendered out;
+            renderInto(e, out, 0.8);
+            loudness[v] = momentaryLoudness(out);
+            double all = 0.0, diff = 0.0;
+            for (size_t i = 1; i < static_cast<size_t>(0.1 * kRate); ++i)
+            {
+                all += static_cast<double>(out.left[i]) * out.left[i];
+                diff += static_cast<double>(out.left[i] - out.left[i - 1]) * (out.left[i] - out.left[i - 1]);
+            }
+            brightness[v] = std::sqrt(diff / std::max(all, 1e-12));
+        }
+        const double kick = loudness[0];
+        CHECK_MSG(std::abs(kick + 18.0) < 1.5, kitName(kit) << " kick at " << kick << " LUFS");
+        if (kit != Kit::Temple) // there the "snare" is a wood fish
+            CHECK_MSG(std::abs(loudness[1] - kick) < 3.0, kitName(kit) << " snare " << loudness[1] - kick << " LU from the kick");
+        for (int v : { 2, 3 })
+        {
+            CHECK_MSG(loudness[v] < kick - 4.0, kitName(kit) << " hat " << v << " only " << kick - loudness[v] << " LU under the kick");
+            if (kit != Kit::Temple && kit != Kit::Amapiano) // a hand bell; a shaker
+                CHECK_MSG(brightness[v] > 0.7, kitName(kit) << " hat " << v << " dull: " << brightness[v]);
+        }
+        for (int v = 0; v < kNumDrumVoices; ++v)
+            CHECK_MSG(loudness[v] > kick - 12.0, kitName(kit) << " drum " << v << " lost at " << loudness[v] - kick << " LU");
     }
 }

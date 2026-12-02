@@ -48,111 +48,115 @@ const KitPatch* buildKits()
 {
     static KitPatch kits[static_cast<int>(Kit::Count)];
     //                       engine          Hz      tone   decay  punch  snap   drive  gain
+    // Voiced against measurements of the drums they stand for: hats bright (most of
+    // their energy above 6 kHz), snares with body and less hiss, kicks with an attack
+    // you hear on small speakers; then every drum's level set against the kick (the
+    // last column), so no kit has an open hat louder than its kick.
     kits[0] = kit({ // Classic: a 909-style kit
-        spec(E::SynthKick,   55.0f,  0.55f, 0.45f, 0.65f, 0.25f),
-        spec(E::SynthSnare,  195.0f, 0.55f, 0.4f,  0.5f,  0.6f),
-        spec(E::Hat909,      420.0f, 0.7f,  0.18f, 0.5f,  0.4f),
-        spec(E::Hat909,      420.0f, 0.7f,  0.5f,  0.5f,  0.4f),
-        spec(E::Clap,        1150.0f, 0.5f, 0.45f, 0.5f,  0.5f),
-        spec(E::AnalogKick,  140.0f, 0.5f,  0.45f, 0.3f,  0.1f) }, 20000.0f, 1, 1.15f);
+        spec(E::SynthKick,   55.0f,  0.6f,  0.5f,  0.75f, 0.3f,  1.3f,  0.72f),
+        spec(E::SynthSnare,  195.0f, 0.42f, 0.42f, 0.55f, 0.5f,  1.0f,  0.93f),
+        spec(E::Hat909,      420.0f, 0.92f, 0.16f, 0.5f,  0.4f,  1.0f,  0.53f),
+        spec(E::Hat909,      420.0f, 0.88f, 0.48f, 0.5f,  0.4f,  1.0f,  0.27f),
+        spec(E::Clap,        1200.0f, 0.55f, 0.45f, 0.55f, 0.45f, 1.0f, 1.19f),
+        spec(E::SynthKick,   140.0f, 0.7f,  0.55f, 0.8f,  0.5f,  1.0f,  0.58f) }, 20000.0f, 1, 1.15f); // a 909 tom
     kits[1] = kit({ // 808
-        spec(E::AnalogKick,  48.0f,  0.35f, 0.72f, 0.45f, 0.2f),
-        spec(E::AnalogSnare, 180.0f, 0.4f,  0.4f,  0.5f,  0.55f),
-        spec(E::Hat808,      400.0f, 0.65f, 0.22f, 0.5f,  0.15f),
-        spec(E::Hat808,      400.0f, 0.65f, 0.55f, 0.5f,  0.15f),
-        spec(E::Clap,        1100.0f, 0.45f, 0.5f, 0.55f, 0.45f),
-        spec(E::Cowbell,     540.0f, 0.5f,  0.4f,  0.5f,  0.5f) });
-    kits[2] = kit({ // Trap: long 808, a tight snappy snare, crisp hats
-        spec(E::AnalogKick,  45.0f,  0.4f,  0.85f, 0.6f,  0.3f,  1.6f),
-        spec(E::SynthSnare,  215.0f, 0.65f, 0.35f, 0.6f,  0.8f),
-        spec(E::Hat808,      430.0f, 0.8f,  0.14f, 0.5f,  0.25f),
-        spec(E::Hat808,      430.0f, 0.75f, 0.45f, 0.5f,  0.25f),
-        spec(E::Clap,        1300.0f, 0.6f, 0.4f,  0.4f,  0.6f),
-        spec(E::AnalogSnare, 460.0f, 0.15f, 0.1f,  0.5f,  0.05f) }, 20000.0f, 1, 1.25f);
+        spec(E::AnalogKick,  48.0f,  0.62f, 0.72f, 0.55f, 0.25f, 1.4f,  0.49f),
+        spec(E::AnalogSnare, 180.0f, 0.5f,  0.4f,  0.5f,  0.6f,  1.0f,  1.35f),
+        spec(E::Hat808,      400.0f, 0.88f, 0.2f,  0.5f,  0.15f, 1.0f,  0.62f),
+        spec(E::Hat808,      400.0f, 0.85f, 0.55f, 0.5f,  0.15f, 1.0f,  0.37f),
+        spec(E::Clap,        1100.0f, 0.5f, 0.5f,  0.55f, 0.45f, 1.0f,  1.69f),
+        spec(E::Cowbell,     540.0f, 0.55f, 0.4f,  0.5f,  0.5f,  1.0f,  1.49f) });
+    kits[2] = kit({ // Trap: a long 808 with grit (it reaches small speakers), a tight snare, crisp hats
+        spec(E::AnalogKick,  45.0f,  0.6f,  0.85f, 0.65f, 0.35f, 2.2f,  0.18f),
+        spec(E::SynthSnare,  215.0f, 0.45f, 0.35f, 0.6f,  0.5f,  1.0f,  0.92f),
+        spec(E::Hat808,      430.0f, 0.93f, 0.12f, 0.5f,  0.25f, 1.0f,  0.60f),
+        spec(E::Hat808,      430.0f, 0.9f,  0.42f, 0.5f,  0.25f, 1.0f,  0.34f),
+        spec(E::Clap,        1300.0f, 0.6f, 0.4f,  0.5f,  0.5f,  1.0f,  1.18f),
+        spec(E::AnalogSnare, 420.0f, 0.9f,  0.12f, 0.7f,  0.35f, 1.3f,  0.64f) }, 20000.0f, 1, 1.25f); // a rim
     kits[3] = kit({ // Lo-fi: dusty acoustic hits through a crunchy bus
-        spec(E::AcousticKick, 60.0f, 0.3f,  0.35f, 0.4f,  0.5f),
-        spec(E::AcousticSnare, 190.0f, 0.35f, 0.3f, 0.45f, 0.55f),
-        spec(E::Hat909,      380.0f, 0.4f,  0.16f, 0.4f,  0.7f),
-        spec(E::Shaker,      6000.0f, 0.4f, 0.35f, 0.4f,  0.5f),
-        spec(E::AnalogSnare, 520.0f, 0.1f,  0.12f, 0.5f,  0.1f),
-        spec(E::Tom,         120.0f, 0.35f, 0.45f, 0.45f, 0.3f) }, 7500.0f, 2, 1.6f);
+        spec(E::AcousticKick, 60.0f, 0.35f, 0.35f, 0.45f, 0.5f,  1.0f,  1.00f),
+        spec(E::AcousticSnare, 190.0f, 0.4f, 0.3f, 0.45f, 0.55f, 1.0f,  0.78f),
+        spec(E::Hat909,      380.0f, 0.84f, 0.15f, 0.4f,  0.7f,  1.0f,  0.69f),
+        spec(E::Shaker,      6000.0f, 0.45f, 0.35f, 0.4f, 0.5f,  1.0f,  0.48f),
+        spec(E::AnalogSnare, 480.0f, 0.8f,  0.1f,  0.6f,  0.25f, 1.0f,  0.98f), // a rim
+        spec(E::Tom,         120.0f, 0.35f, 0.45f, 0.45f, 0.3f,  1.0f,  0.51f) }, 7500.0f, 2, 1.6f);
     kits[4] = kit({ // Minimal: short, dry, clicky
-        spec(E::SynthKick,   52.0f,  0.45f, 0.3f,  0.55f, 0.15f),
-        spec(E::AnalogSnare, 500.0f, 0.2f,  0.12f, 0.5f,  0.1f),
-        spec(E::Hat909,      460.0f, 0.75f, 0.08f, 0.5f,  0.6f),
-        spec(E::Hat808,      410.0f, 0.6f,  0.4f,  0.5f,  0.3f),
-        spec(E::Bell,        900.0f, 0.4f,  0.15f, 0.6f,  0.3f),
-        spec(E::Cowbell,     800.0f, 0.6f,  0.2f,  0.5f,  0.5f) });
+        spec(E::SynthKick,   52.0f,  0.55f, 0.32f, 0.65f, 0.15f, 1.0f,  1.70f),
+        spec(E::AnalogSnare, 210.0f, 0.55f, 0.2f,  0.6f,  0.5f,  1.0f,  2.06f),
+        spec(E::Hat909,      460.0f, 0.94f, 0.08f, 0.5f,  0.6f,  1.0f,  1.13f),
+        spec(E::Hat808,      410.0f, 0.86f, 0.38f, 0.5f,  0.3f,  1.0f,  0.55f),
+        spec(E::Bell,        900.0f, 0.4f,  0.15f, 0.6f,  0.3f,  1.0f,  1.22f),
+        spec(E::Cowbell,     800.0f, 0.6f,  0.2f,  0.5f,  0.5f,  1.0f,  1.53f) });
     kits[5] = kit({ // Reggaeton
-        spec(E::AnalogKick,  55.0f,  0.45f, 0.5f,  0.6f,  0.25f, 1.3f),
-        spec(E::SynthSnare,  235.0f, 0.6f,  0.3f,  0.55f, 0.7f),
-        spec(E::Hat808,      420.0f, 0.7f,  0.18f, 0.5f,  0.3f),
-        spec(E::Shaker,      7000.0f, 0.55f, 0.3f, 0.5f,  0.5f),
-        spec(E::AnalogSnare, 520.0f, 0.15f, 0.1f,  0.5f,  0.05f),
-        spec(E::Clap,        1200.0f, 0.55f, 0.45f, 0.5f, 0.5f) });
+        spec(E::AnalogKick,  55.0f,  0.6f,  0.5f,  0.65f, 0.25f, 1.5f,  0.58f),
+        spec(E::SynthSnare,  235.0f, 0.45f, 0.3f,  0.55f, 0.5f,  1.0f,  1.35f),
+        spec(E::Hat808,      420.0f, 0.9f,  0.18f, 0.5f,  0.3f,  1.0f,  0.68f),
+        spec(E::Shaker,      7000.0f, 0.55f, 0.3f, 0.5f,  0.5f,  1.0f,  0.87f),
+        spec(E::AnalogSnare, 480.0f, 0.85f, 0.1f,  0.6f,  0.3f,  1.0f,  1.39f), // a rim
+        spec(E::Clap,        1200.0f, 0.55f, 0.45f, 0.5f, 0.5f,  1.0f,  1.77f) });
     kits[6] = kit({ // House 909
-        spec(E::SynthKick,   50.0f,  0.55f, 0.55f, 0.6f,  0.2f),
-        spec(E::Clap,        1150.0f, 0.5f, 0.5f,  0.55f, 0.5f),
-        spec(E::Hat909,      420.0f, 0.7f,  0.16f, 0.5f,  0.35f),
-        spec(E::Hat909,      420.0f, 0.7f,  0.5f,  0.5f,  0.35f),
-        spec(E::Cymbal,      0.0f,   0.6f,  0.7f,  0.5f,  0.3f),
-        spec(E::Shaker,      7500.0f, 0.6f, 0.25f, 0.5f,  0.5f) });
+        spec(E::SynthKick,   50.0f,  0.6f,  0.55f, 0.75f, 0.2f,  1.2f,  1.00f),
+        spec(E::Clap,        1150.0f, 0.55f, 0.5f, 0.55f, 0.5f,  1.0f,  1.64f),
+        spec(E::Hat909,      420.0f, 0.92f, 0.14f, 0.5f,  0.35f, 1.0f,  0.74f),
+        spec(E::Hat909,      420.0f, 0.88f, 0.48f, 0.5f,  0.35f, 1.0f,  0.36f),
+        spec(E::Cymbal,      0.0f,   0.6f,  0.7f,  0.5f,  0.3f,  1.0f,  0.47f),
+        spec(E::Shaker,      7500.0f, 0.6f, 0.25f, 0.5f,  0.5f,  1.0f,  1.08f) });
     kits[7] = kit({ // Techno: driven, dirty
-        spec(E::SynthKick,   48.0f,  0.5f,  0.5f,  0.7f,  0.55f, 2.0f),
-        spec(E::AnalogSnare, 170.0f, 0.55f, 0.35f, 0.5f,  0.7f),
-        spec(E::Hat909,      440.0f, 0.75f, 0.14f, 0.5f,  0.25f),
-        spec(E::Hat909,      440.0f, 0.7f,  0.45f, 0.5f,  0.25f),
-        spec(E::Clap,        1250.0f, 0.55f, 0.55f, 0.6f, 0.55f),
-        spec(E::AnalogKick,  110.0f, 0.55f, 0.4f,  0.5f,  0.4f) }, 20000.0f, 1, 1.4f);
+        spec(E::SynthKick,   48.0f,  0.6f,  0.5f,  0.8f,  0.55f, 2.0f,  0.52f),
+        spec(E::AnalogSnare, 170.0f, 0.55f, 0.35f, 0.5f,  0.7f,  1.0f,  0.85f),
+        spec(E::Hat909,      440.0f, 0.93f, 0.12f, 0.5f,  0.25f, 1.0f,  0.47f),
+        spec(E::Hat909,      440.0f, 0.9f,  0.42f, 0.5f,  0.25f, 1.0f,  0.26f),
+        spec(E::Clap,        1250.0f, 0.55f, 0.55f, 0.6f, 0.55f, 1.0f,  0.98f),
+        spec(E::SynthKick,   110.0f, 0.65f, 0.45f, 0.8f,  0.5f,  1.3f,  0.43f) }, 20000.0f, 1, 1.4f); // a tom
     kits[8] = kit({ // Breakbeat: a live kit, a little squashed
-        spec(E::AcousticKick, 62.0f, 0.45f, 0.4f,  0.55f, 0.5f),
-        spec(E::AcousticSnare, 200.0f, 0.55f, 0.35f, 0.55f, 0.6f),
-        spec(E::Cymbal,      0.0f,   0.55f, 0.08f, 0.5f,  0.3f),
-        spec(E::Cymbal,      0.0f,   0.5f,  0.55f, 0.5f,  0.35f),
-        spec(E::Tom,         130.0f, 0.5f,  0.5f,  0.5f,  0.3f),
-        spec(E::CrackSnare,  260.0f, 0.5f,  0.25f, 0.4f,  0.4f) }, 13000.0f, 1, 1.45f);
+        spec(E::AcousticKick, 62.0f, 0.5f,  0.4f,  0.6f,  0.5f,  1.0f,  0.88f),
+        spec(E::AcousticSnare, 200.0f, 0.55f, 0.35f, 0.55f, 0.6f, 1.0f, 0.69f),
+        spec(E::Cymbal,      0.0f,   0.55f, 0.08f, 0.5f,  0.3f,  1.0f,  0.60f),
+        spec(E::Cymbal,      0.0f,   0.5f,  0.55f, 0.5f,  0.35f, 1.0f,  0.34f),
+        spec(E::Tom,         130.0f, 0.5f,  0.5f,  0.5f,  0.3f,  1.0f,  0.49f),
+        spec(E::CrackSnare,  260.0f, 0.5f,  0.25f, 0.4f,  0.4f,  1.0f,  0.95f) }, 13000.0f, 1, 1.45f);
     kits[9] = kit({ // Jungle: a tuned-up snare, rides, rattling ghosts
-        spec(E::AcousticKick, 58.0f, 0.45f, 0.45f, 0.55f, 0.5f),
-        spec(E::AcousticSnare, 235.0f, 0.65f, 0.3f, 0.6f, 0.7f),
-        spec(E::Cymbal,      0.0f,   0.6f,  0.07f, 0.5f,  0.25f),
-        spec(E::Cymbal,      0.0f,   0.55f, 0.75f, 0.5f,  0.5f),
-        spec(E::Tom,         175.0f, 0.55f, 0.4f,  0.55f, 0.3f),
-        spec(E::CrackSnare,  310.0f, 0.6f,  0.2f,  0.5f,  0.5f) }, 15000.0f, 1, 1.35f);
+        spec(E::AcousticKick, 58.0f, 0.5f,  0.45f, 0.6f,  0.5f,  1.0f,  0.86f),
+        spec(E::AcousticSnare, 235.0f, 0.6f, 0.3f, 0.6f,  0.65f, 1.0f,  0.70f),
+        spec(E::Cymbal,      0.0f,   0.6f,  0.07f, 0.5f,  0.25f, 1.0f,  0.65f),
+        spec(E::Cymbal,      0.0f,   0.55f, 0.75f, 0.5f,  0.5f,  1.0f,  0.29f),
+        spec(E::Tom,         175.0f, 0.55f, 0.4f,  0.55f, 0.3f,  1.0f,  0.61f),
+        spec(E::CrackSnare,  310.0f, 0.6f,  0.2f,  0.5f,  0.5f,  1.0f,  0.82f) }, 15000.0f, 1, 1.35f);
     kits[10] = kit({ // Amapiano: a short kick, shakers, and the log drum
-        spec(E::AnalogKick,  52.0f,  0.4f,  0.45f, 0.55f, 0.2f),
-        spec(E::Clap,        1150.0f, 0.55f, 0.4f, 0.5f,  0.5f),
-        spec(E::Shaker,      6500.0f, 0.5f, 0.3f,  0.6f,  0.5f),
-        spec(E::Hat808,      420.0f, 0.7f,  0.45f, 0.5f,  0.3f),
-        spec(E::AnalogKick,  70.0f,  0.6f,  0.72f, 0.95f, 0.65f, 1.4f),
-        spec(E::Cowbell,     700.0f, 0.55f, 0.3f,  0.5f,  0.5f) });
+        spec(E::AnalogKick,  52.0f,  0.6f,  0.45f, 0.6f,  0.2f,  1.3f,  0.79f),
+        spec(E::Clap,        1150.0f, 0.55f, 0.4f, 0.5f,  0.5f,  1.0f,  1.94f),
+        spec(E::Shaker,      6500.0f, 0.5f, 0.3f,  0.6f,  0.5f,  1.0f,  1.00f),
+        spec(E::Hat808,      420.0f, 0.86f, 0.45f, 0.5f,  0.3f,  1.0f,  0.47f),
+        spec(E::AnalogKick,  70.0f,  0.6f,  0.72f, 0.95f, 0.65f, 1.4f,  0.24f), // the log drum
+        spec(E::Cowbell,     700.0f, 0.55f, 0.3f,  0.5f,  0.5f,  1.0f,  1.50f) });
     kits[11] = kit({ // Dancehall
-        spec(E::SynthKick,   60.0f,  0.55f, 0.35f, 0.7f,  0.3f, 1.3f),
-        spec(E::SynthSnare,  270.0f, 0.65f, 0.25f, 0.5f,  0.65f),
-        spec(E::Hat909,      440.0f, 0.75f, 0.12f, 0.5f,  0.4f),
-        spec(E::Shaker,      7000.0f, 0.6f, 0.25f, 0.5f,  0.5f),
-        spec(E::AnalogSnare, 1600.0f, 0.1f, 0.08f, 0.5f,  0.05f),
-        spec(E::Clap,        1250.0f, 0.6f, 0.45f, 0.5f,  0.55f) }, 20000.0f, 1, 1.3f);
+        spec(E::SynthKick,   60.0f,  0.6f,  0.35f, 0.75f, 0.3f,  1.3f,  0.80f),
+        spec(E::SynthSnare,  270.0f, 0.45f, 0.25f, 0.5f,  0.5f,  1.0f,  0.97f),
+        spec(E::Hat909,      440.0f, 0.92f, 0.12f, 0.5f,  0.4f,  1.0f,  0.53f),
+        spec(E::Shaker,      7000.0f, 0.6f, 0.25f, 0.5f,  0.5f,  1.0f,  0.72f),
+        spec(E::AnalogSnare, 500.0f, 0.85f, 0.08f, 0.6f,  0.3f,  1.0f,  0.99f), // a rim
+        spec(E::Clap,        1250.0f, 0.6f, 0.45f, 0.5f,  0.55f, 1.0f,  1.17f) }, 20000.0f, 1, 1.3f);
     kits[12] = kit({ // Temple: frame drum, wood fish, seed rattle, hand bell, singing bowl, gong
-        spec(E::Tom,         90.0f,  0.35f, 0.75f, 0.35f, 0.2f,  1.0f,  0.45f),
-        spec(E::AnalogSnare, 620.0f, 0.1f,  0.15f, 0.5f,  0.0f),
-        spec(E::Shaker,      5500.0f, 0.45f, 0.3f, 0.7f,  0.4f),
-        spec(E::Bell,        2400.0f, 0.5f, 0.4f,  0.5f,  0.4f),
-        spec(E::Bell,        520.0f, 0.4f,  0.85f, 0.3f,  0.6f),
-        spec(E::Bell,        180.0f, 0.45f, 0.9f,  0.4f,  0.85f) });
+        spec(E::Tom,         90.0f,  0.35f, 0.75f, 0.35f, 0.2f,  1.0f,  0.76f),
+        spec(E::AnalogSnare, 620.0f, 0.75f, 0.15f, 0.5f,  0.05f, 1.0f,  1.08f),
+        spec(E::Shaker,      5500.0f, 0.45f, 0.3f, 0.7f,  0.4f,  1.0f,  1.22f),
+        spec(E::Bell,        2400.0f, 0.5f, 0.4f,  0.5f,  0.4f,  1.0f,  0.48f),
+        spec(E::Bell,        520.0f, 0.4f,  0.85f, 0.3f,  0.6f,  1.0f,  0.34f),
+        spec(E::Bell,        180.0f, 0.45f, 0.9f,  0.4f,  0.85f, 1.0f,  0.36f) });
     kits[13] = kit({ // Dusty Soul: a soft, dead live kit
-        spec(E::AcousticKick, 66.0f, 0.3f,  0.3f,  0.4f,  0.4f),
-        spec(E::AcousticSnare, 185.0f, 0.4f, 0.3f, 0.45f, 0.5f),
-        spec(E::Hat909,      380.0f, 0.45f, 0.15f, 0.4f,  0.7f),
-        spec(E::Shaker,      7000.0f, 0.5f, 0.35f, 0.3f,  0.5f),
-        spec(E::AnalogSnare, 800.0f, 0.1f,  0.1f,  0.5f,  0.05f),
-        spec(E::Tom,         110.0f, 0.35f, 0.45f, 0.4f,  0.3f) }, 9000.0f, 1, 1.5f);
+        spec(E::AcousticKick, 66.0f, 0.35f, 0.3f,  0.45f, 0.4f,  1.0f,  1.06f),
+        spec(E::AcousticSnare, 185.0f, 0.4f, 0.3f, 0.45f, 0.5f,  1.0f,  0.83f),
+        spec(E::Hat909,      380.0f, 0.82f, 0.14f, 0.4f,  0.7f,  1.0f,  0.64f),
+        spec(E::Shaker,      7000.0f, 0.5f, 0.35f, 0.3f,  0.5f,  1.0f,  0.43f),
+        spec(E::AnalogSnare, 480.0f, 0.8f,  0.1f,  0.55f, 0.2f,  1.0f,  1.01f), // a rim
+        spec(E::Tom,         110.0f, 0.35f, 0.45f, 0.4f,  0.3f,  1.0f,  0.53f) }, 9000.0f, 1, 1.5f);
     kits[14] = kit({ // Acoustic: the modelled kit
-        spec(E::AcousticKick, 58.0f, 0.45f, 0.5f,  0.55f, 0.5f),
-        spec(E::AcousticSnare, 185.0f, 0.5f, 0.4f, 0.5f,  0.6f),
-        spec(E::Cymbal,      0.0f,   0.55f, 0.06f, 0.5f,  0.25f),
-        spec(E::Cymbal,      0.0f,   0.5f,  0.6f,  0.5f,  0.3f),
-        spec(E::Tom,         135.0f, 0.5f,  0.5f,  0.5f,  0.3f),
-        spec(E::Tom,         92.0f,  0.5f,  0.6f,  0.5f,  0.3f) }, 20000.0f, 1, 1.15f);
+        spec(E::AcousticKick, 58.0f, 0.5f,  0.5f,  0.6f,  0.5f,  1.0f,  0.83f),
+        spec(E::AcousticSnare, 185.0f, 0.5f, 0.4f, 0.5f,  0.6f,  1.0f,  0.75f),
+        spec(E::Cymbal,      0.0f,   0.55f, 0.06f, 0.5f,  0.25f, 1.0f,  0.64f),
+        spec(E::Cymbal,      0.0f,   0.5f,  0.6f,  0.5f,  0.3f,  1.0f,  0.34f),
+        spec(E::Tom,         135.0f, 0.5f,  0.5f,  0.5f,  0.3f,  1.0f,  0.55f),
+        spec(E::Tom,         92.0f,  0.5f,  0.6f,  0.5f,  0.3f,  1.0f,  0.51f) }, 20000.0f, 1, 1.15f);
     return kits;
 }
 
@@ -238,21 +242,24 @@ const KitPatch& kitPatch(Kit kit)
     return kits[std::clamp(static_cast<int>(kit), 0, static_cast<int>(Kit::Count) - 1)];
 }
 
-DrumSpec engineDefault(DrumEngine engine, int voice)
+namespace {
+
+DrumSpec engineShape(DrumEngine engine, int voice)
 {
     const bool open = voice == 3;
     switch (engine)
     {
-        case E::AnalogKick: return spec(engine, voice == 0 ? 50.0f : 140.0f, 0.4f, voice == 0 ? 0.65f : 0.45f, 0.5f, 0.2f);
-        case E::SynthKick: return spec(engine, 55.0f, 0.55f, 0.45f, 0.6f, 0.25f);
+        case E::AnalogKick: return spec(engine, voice == 0 ? 50.0f : 140.0f, 0.6f, voice == 0 ? 0.65f : 0.45f, 0.55f, 0.2f, 1.3f);
+        case E::SynthKick: return spec(engine, voice == 0 ? 55.0f : 130.0f, 0.6f, 0.5f, 0.75f, voice == 0 ? 0.25f : 0.5f, 1.2f);
         case E::AcousticKick: return spec(engine, 58.0f, 0.45f, 0.5f, 0.55f, 0.5f);
-        case E::AnalogSnare: return spec(engine, voice >= 4 ? 500.0f : 180.0f, voice >= 4 ? 0.15f : 0.4f, voice >= 4 ? 0.12f : 0.4f, 0.5f, voice >= 4 ? 0.05f : 0.55f);
-        case E::SynthSnare: return spec(engine, 200.0f, 0.55f, 0.4f, 0.5f, 0.6f);
+        case E::AnalogSnare: // on a percussion voice: a rim
+            return spec(engine, voice >= 4 ? 480.0f : 180.0f, voice >= 4 ? 0.85f : 0.5f, voice >= 4 ? 0.1f : 0.4f, voice >= 4 ? 0.6f : 0.5f, voice >= 4 ? 0.3f : 0.6f);
+        case E::SynthSnare: return spec(engine, 200.0f, 0.43f, 0.4f, 0.55f, 0.5f);
         case E::AcousticSnare: return spec(engine, 190.0f, 0.5f, 0.4f, 0.5f, 0.6f);
         case E::CrackSnare: return spec(engine, 260.0f, 0.5f, 0.3f, 0.5f, 0.5f);
         case E::Clap: return spec(engine, 1150.0f, 0.5f, 0.45f, 0.5f, 0.5f);
-        case E::Hat808: return spec(engine, 400.0f, 0.65f, open ? 0.55f : 0.22f, 0.5f, 0.2f);
-        case E::Hat909: return spec(engine, 420.0f, 0.7f, open ? 0.5f : 0.18f, 0.5f, 0.4f);
+        case E::Hat808: return spec(engine, 400.0f, open ? 0.86f : 0.89f, open ? 0.55f : 0.2f, 0.5f, 0.2f);
+        case E::Hat909: return spec(engine, 420.0f, open ? 0.88f : 0.92f, open ? 0.48f : 0.16f, 0.5f, 0.4f);
         case E::Cymbal: return spec(engine, 0.0f, 0.55f, open ? 0.6f : 0.07f, 0.5f, 0.3f);
         case E::Tom: return spec(engine, voice == 0 ? 75.0f : 130.0f, 0.5f, 0.5f, 0.5f, 0.3f);
         case E::Cowbell: return spec(engine, 540.0f, 0.5f, 0.4f, 0.5f, 0.5f);
@@ -260,6 +267,34 @@ DrumSpec engineDefault(DrumEngine engine, int voice)
         case E::Bell: return spec(engine, 700.0f, 0.5f, 0.6f, 0.5f, 0.4f);
         default: return spec(E::AnalogKick, 50.0f, 0.4f, 0.6f, 0.5f, 0.2f);
     }
+}
+
+} // namespace
+
+DrumSpec engineDefault(DrumEngine engine, int voice)
+{
+    // Levels measured like the kits': each engine where its kind of drum sits against
+    // the kick (snares level with it, hats well under it), closed and open apart.
+    //                                       closed, open
+    static const float levels[static_cast<int>(E::Count)][2] = {
+        { 1.015f, 0.476f },
+        { 1.037f, 0.800f },
+        { 1.165f, 1.322f },
+        { 1.015f, 1.308f },
+        { 1.278f, 1.230f },
+        { 1.000f, 0.968f },
+        { 1.917f, 1.894f },
+        { 1.006f, 1.889f },
+        { 1.015f, 1.027f },
+        { 0.737f, 0.378f },
+        { 1.113f, 0.591f },
+        { 0.746f, 0.746f },
+        { 1.003f, 1.799f },
+        { 0.877f, 1.042f },
+        { 0.450f, 0.523f } };
+    DrumSpec s = engineShape(engine, voice);
+    s.gain = levels[std::clamp(static_cast<int>(engine), 0, static_cast<int>(E::Count) - 1)][voice == 3 ? 1 : 0];
+    return s;
 }
 
 void DrumVoice::prepare(float sampleRate)
