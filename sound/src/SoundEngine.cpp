@@ -646,6 +646,11 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
                 m.crusher[1 + s].process(yl, yr);
             if (m.overdrive[1 + s].on())
                 m.overdrive[1 + s].process(yl, yr);
+            // Headroom against the drums: at the same fader a bass line sits level with
+            // the kit's kick, and the chords (several voices summing) a few LU under it.
+            static constexpr float kPartTrim[kNumSynths] = { 0.45f, 0.45f, 0.45f, 0.3f };
+            yl *= kPartTrim[s];
+            yr *= kPartTrim[s];
             // Pre-fader: Beads hears the part even when its fader is down or it is muted.
             const float fader = m.synths[s].level();
             const float post = fader * m.synthOpen[s];

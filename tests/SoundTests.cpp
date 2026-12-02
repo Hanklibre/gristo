@@ -1646,7 +1646,9 @@ TEST("synth: the sounds are loudness-matched (within 2 dB, K-weighted)")
         SynthParams p;
         p.sound = sound;
         p.reverbSend = 0.0f;
-        p.level = 0.15f;
+        // The chord part sits 3.5 dB under the arps' (its headroom for several voices):
+        // the sounds themselves are compared.
+        p.level = bass ? 0.1f : 0.15f;
         const int synth = bass ? 0 : kChordSynth;
         e.setSynth(synth, p);
         Rendered out;
