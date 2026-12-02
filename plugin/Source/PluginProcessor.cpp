@@ -103,7 +103,12 @@ void GristoProcessor::refreshSettings()
                 if (slot.target >= gristo::mod::kNumTargets && std::abs(slot.amount) > 0.0f && !p::parameterTargetId(slot.target).isEmpty()
                     && std::find(parameterTargets_.begin(), parameterTargets_.begin() + parameterTargetCount_, slot.target)
                            == parameterTargets_.begin() + parameterTargetCount_)
+                {
+                    // A macro's own knob as the target: only the drawn lanes move it.
+                    parameterTargetIsMacro_[static_cast<size_t>(parameterTargetCount_)] =
+                        p::parameterTargetId(slot.target).startsWith(p::macroValue);
                     parameterTargets_[static_cast<size_t>(parameterTargetCount_++)] = slot.target;
+                }
         parameterOffsetsStale_ = true;
     }
     else
@@ -158,7 +163,8 @@ void GristoProcessor::applyParameterModulation(std::int64_t step, bool playing)
     for (int i = 0; i < parameterTargetCount_; ++i)
     {
         const int target = parameterTargets_[static_cast<size_t>(i)];
-        const float offset = engine_.modulationAt(target, step, firstSource);
+        const bool macro = parameterTargetIsMacro_[static_cast<size_t>(i)];
+        const float offset = engine_.modulationAt(target, step, firstSource, macro ? gristo::kNumModLanes : gristo::kNumModSources);
         moved = moved || std::abs(offset - parameterOffsets_[static_cast<size_t>(i)]) > 1.0e-4f;
         parameterOffsets_[static_cast<size_t>(i)] = offset;
         offsets.entries[static_cast<size_t>(i)] = { &p::parameterTargetId(target), offset };

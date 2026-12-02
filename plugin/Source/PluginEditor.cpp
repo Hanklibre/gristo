@@ -455,6 +455,27 @@ void GristoView::setupKnob(Knob& k, const juce::String& paramId, const juce::Str
     learnables_[&k.slider] = ControlTarget::param(paramId);
     if (!k.slider.onContextMenu)
         k.slider.onContextMenu = [this, &k] { showKnobMenu(k.slider); };
+    // A lane dropped on any knob routes to it (knobs with an engine target get theirs
+    // from makeTarget). Looked up when dropped: some knobs change parameter with the
+    // drum or synth shown.
+    if (!k.slider.onLaneDropped)
+        k.slider.onLaneDropped = [this, &k](int lane) {
+            if (const int target = knobTarget(k.slider); target >= 0)
+                assignLane(lane, target);
+        };
+}
+
+int GristoView::knobTarget(const juce::Component& knob) const
+{
+    const auto it = learnables_.find(const_cast<juce::Component*>(&knob));
+    if (it == learnables_.end() || it->second.kind != ControlTarget::Param)
+        return -1;
+    const auto cached = paramTargetCache_.find(it->second.paramA);
+    if (cached != paramTargetCache_.end())
+        return cached->second;
+    const int target = p::parameterTarget(it->second.paramA);
+    paramTargetCache_[it->second.paramA] = target;
+    return target;
 }
 
 void GristoView::setupRandomKnob(Knob& k, const juce::String& paramId, const juce::String& text)
@@ -511,7 +532,7 @@ void GristoView::makeTarget(juce::Component&, ModDropTarget& dropTarget, int tar
         knob->onContextMenu = [this, target, knob] { showModMenu(target, *knob); };
 }
 
-void GristoView::showModMenu(int target, juce::Component& knob)
+void GristoView::showModMenu(int target, juce::Component& knob, int macro)
 {
     // Which slot of each source (if any) is routed to this knob.
     auto slotOf = [this, target](int source) {
@@ -521,25 +542,38 @@ void GristoView::showModMenu(int target, juce::Component& knob)
         return -1;
     };
     juce::PopupMenu menu, macros;
-    menu.addSectionHeader(p::targetDisplayName(target));
+    menu.addSectionHeader(macro >= 0 ? "Macro " + juce::String(macro + 1) : p::targetDisplayName(target));
+    if (macro >= 0)
+    {
+        menu.addItem(8001, "Show what it controls");
+        menu.addSeparator();
+    }
     for (int lane = 0; lane < gristo::kNumModLanes; ++lane)
         menu.addItem(lane + 1, "Modulate with lane " + juce::String(lane + 1), true, slotOf(lane) >= 0);
-    bool anyMacro = false;
-    for (int m = 0; m < gristo::kNumMacros; ++m)
+    if (macro < 0) // macros don't move macros
     {
-        const bool routed = slotOf(gristo::kNumModLanes + m) >= 0;
-        anyMacro = anyMacro || routed;
-        macros.addItem(gristo::kNumModLanes + m + 1, "Macro " + juce::String(m + 1), true, routed);
+        bool anyMacro = false;
+        for (int m = 0; m < gristo::kNumMacros; ++m)
+        {
+            const bool routed = slotOf(gristo::kNumModLanes + m) >= 0;
+            anyMacro = anyMacro || routed;
+            macros.addItem(gristo::kNumModLanes + m + 1, "Macro " + juce::String(m + 1), true, routed);
+        }
+        menu.addSubMenu("Control with macro", macros, true, nullptr, anyMacro);
     }
-    menu.addSubMenu("Control with macro", macros, true, nullptr, anyMacro);
     addMidiItems(menu, knob);
     juce::Component::SafePointer<GristoView> safe(this);
     juce::Component::SafePointer<juce::Component> safeKnob(&knob);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&knob), [safe, safeKnob, slotOf, target](int result) {
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&knob), [safe, safeKnob, slotOf, target, macro](int result) {
         if (safe == nullptr || result <= 0)
             return;
         if (safeKnob != nullptr && safe->handleMidiItem(result, *safeKnob))
             return;
+        if (result == 8001)
+        {
+            safe->selectSource(gristo::kNumModLanes + macro);
+            return;
+        }
         const int source = result - 1, slot = slotOf(source);
         if (slot < 0)
             safe->assignSource(source, target);
@@ -585,7 +619,10 @@ void GristoView::assignSource(int source, int target)
         // above halfway gets -50 %, below halfway +50 %. Velocity starts with dips.
         float start = 0.5f;
         if (target >= mod::kNumTargets)
-            start = 0.5f;
+        {
+            if (auto* param = processor_.state.getParameter(p::parameterTargetId(target)))
+                start = param->getValue() > 0.5f ? -0.5f : 0.5f;
+        }
         else if (auto* s = targetSliders_[static_cast<size_t>(target)])
             start = s->valueToProportionOfLength(s->getValue()) > 0.5 ? -0.5f : 0.5f;
         else if (target == mod::kMapX || target == mod::kMapY)
@@ -655,6 +692,22 @@ void GristoView::updateModulationDisplay(const gristo::EngineParams& params)
             s->rings.clear();
             s->live = -1.0f;
         }
+    for (auto* s : paramRingSliders_)
+    {
+        s->rings.clear();
+        s->live = -1.0f;
+        s->repaint();
+    }
+    paramRingSliders_.clear();
+    paramRingTargets_.clear();
+    // Knobs the engine has no target for (Busy, the macros, a drum's sound...): lanes and
+    // macros reach them as parameters, and they get the same rings. Only knobs on screen.
+    std::map<int, ModSlider*> paramKnobs;
+    for (const auto& [component, control] : learnables_)
+        if (control.kind == ControlTarget::Param && component->isShowing())
+            if (auto* s = dynamic_cast<ModSlider*>(component))
+                if (const int target = knobTarget(*s); target >= 0)
+                    paramKnobs[target] = s;
     for (auto& vr : velocityRanges_)
         vr->rings.clear();
     const int shownArp = isArpPage() ? page_ - 1 : -1;
@@ -666,15 +719,28 @@ void GristoView::updateModulationDisplay(const gristo::EngineParams& params)
     for (int lane = 0; lane < gristo::kNumModSources; ++lane)
         for (const auto& slot : params.modulation.lanes[static_cast<size_t>(lane)].slots)
         {
-            if (slot.target <= mod::kNone || slot.target >= mod::kNumTargets || std::abs(slot.amount) < 1.0e-6f)
+            if (slot.target <= mod::kNone || std::abs(slot.amount) < 1.0e-6f)
                 continue;
             const auto colour = sourceColour(lane);
-            if (auto* s = targetSliders_[static_cast<size_t>(slot.target)])
+            if (auto* s = slot.target < mod::kNumTargets ? targetSliders_[static_cast<size_t>(slot.target)] : nullptr)
             {
                 // Every target's full modulation range equals its knob range, so the
                 // amount maps directly onto the knob's travel.
                 const float base = static_cast<float>(s->valueToProportionOfLength(s->getValue()));
                 s->rings.push_back({ colour, base, juce::jlimit(0.0f, 1.0f, base + slot.amount) });
+            }
+            else if (const auto knob = paramKnobs.find(slot.target);
+                     knob != paramKnobs.end() && !(lane >= gristo::kNumModLanes && isMacroTarget(slot.target)))
+            {
+                // Amounts are in the parameter's normalised units: its knob's travel.
+                auto* s = knob->second;
+                const float base = static_cast<float>(s->valueToProportionOfLength(s->getValue()));
+                s->rings.push_back({ colour, base, juce::jlimit(0.0f, 1.0f, base + slot.amount) });
+                if (std::find(paramRingSliders_.begin(), paramRingSliders_.end(), s) == paramRingSliders_.end())
+                {
+                    paramRingSliders_.push_back(s);
+                    paramRingTargets_.push_back(slot.target);
+                }
             }
             else if (slot.target >= mod::kVelocity && slot.target < mod::kVelocity + gristo::kNumVoices)
                 velocityRanges_[static_cast<size_t>(slot.target - mod::kVelocity)]->rings.push_back({ colour, 0.0f, slot.amount });
@@ -729,6 +795,14 @@ void GristoView::updateModulationDisplay(const gristo::EngineParams& params)
         for (int a = 0; a < gristo::kNumArps; ++a)
             show(mod::arpCutoffTarget(a), juce::jlimit(0.0, 1.0, synthRows_[mod::synthOfArp(a)].cutoff.slider.getValue()
                                                                      + ep.arps[static_cast<size_t>(a)].cutoffOffset));
+        for (size_t i = 0; i < paramRingSliders_.size(); ++i)
+        {
+            auto* s = paramRingSliders_[i];
+            const int target = paramRingTargets_[i];
+            const float moved = previewEngine_.modulationAt(target, step, 0,
+                                                            isMacroTarget(target) ? gristo::kNumModLanes : gristo::kNumModSources);
+            s->live = juce::jlimit(0.0f, 1.0f, static_cast<float>(s->valueToProportionOfLength(s->getValue())) + moved);
+        }
         for (const auto& [knob, target] : soundTargets_)
         {
             const auto& s = knob->slider;
@@ -1373,19 +1447,7 @@ void GristoView::setupPerformance()
 
 void GristoView::showMacroMenu(int macro)
 {
-    juce::PopupMenu menu;
-    menu.addSectionHeader("Macro " + juce::String(macro + 1));
-    menu.addItem(1, "Show its routing");
-    addMidiItems(menu, macros_[macro].slider);
-    juce::Component::SafePointer<GristoView> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&macros_[macro].slider), [safe, macro](int result) {
-        if (safe == nullptr)
-            return;
-        if (result == 1)
-            safe->selectSource(gristo::kNumModLanes + macro);
-        else
-            safe->handleMidiItem(result, safe->macros_[macro].slider);
-    });
+    showModMenu(p::parameterTarget(p::laneId(p::macroValue, macro)), macros_[macro].slider, macro);
 }
 
 void GristoView::addMidiItems(juce::PopupMenu& menu, juce::Component& component)

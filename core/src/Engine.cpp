@@ -490,10 +490,10 @@ void Engine::setParams(const EngineParams& p)
             }
 }
 
-float Engine::modulationAt(int target, std::int64_t step, int firstSource) const
+float Engine::modulationAt(int target, std::int64_t step, int firstSource, int endSource) const
 {
     float sum = 0.0f;
-    for (int source = std::max(0, firstSource); source < kNumModSources; ++source)
+    for (int source = std::max(0, firstSource); source < std::min(endSource, kNumModSources); ++source)
     {
         const ModLane& lane = params_.modulation.lanes[static_cast<size_t>(source)];
         for (const ModSlot& slot : lane.slots)

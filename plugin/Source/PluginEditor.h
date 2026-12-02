@@ -95,7 +95,10 @@ private:
     void selectLane(int lane);
     void assignLane(int lane, int target);
     void makeTarget(juce::Component& widget, ModDropTarget& dropTarget, int target);
-    void showModMenu(int target, juce::Component& knob); // right-click on a knob
+    // Right-click on a knob. `macro` >= 0: the knob is that macro (it can be moved by a
+    // lane, not by another macro, and its menu shows its own routing).
+    void showModMenu(int target, juce::Component& knob, int macro = -1);
+    int knobTarget(const juce::Component& knob) const; // the knob's parameter target, -1: none
     void updateModulationDisplay(const gristo::EngineParams& params);
     void setParameter(const juce::String& id, float value);
     void showSizeMenu();
@@ -356,6 +359,10 @@ private:
 
     // Target -> widget that shows its modulation
     std::array<ModSlider*, gristo::mod::kNumTargets> targetSliders_ {};
+    std::vector<ModSlider*> paramRingSliders_; // knobs showing parameter-target rings
+    std::vector<int> paramRingTargets_;        // ... and their targets
+    static bool isMacroTarget(int target) { return gristo::params::parameterTargetId(target).startsWith(gristo::params::macroValue); }
+    mutable std::map<juce::String, int> paramTargetCache_;
 
     juce::String helpTitle_, helpText_;
     bool headerExternal_ = false;

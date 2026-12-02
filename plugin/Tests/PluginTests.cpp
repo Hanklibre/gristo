@@ -1179,3 +1179,46 @@ TEST("plugin: Dice offers four takes; Near stays close, Far goes far; Back resto
     proc->keepVariations();
     CHECK(std::abs(getParam(*proc, p::mapX) - kept) < 1e-6f && proc->variationSection() < 0); // Use: stays
 }
+
+TEST("plugin: a lane can move a macro and the big knobs; macros don't move each other")
+{
+    // Macro 1 pulls the kick's fill down; lane 1 (held at full) turns macro 1 up.
+    auto kicks = [](int lanes, bool macroToMacro) {
+        auto proc = makeProcessor();
+        for (int v = 1; v < gristo::kNumVoices; ++v)
+            setParam(*proc, p::voiceId(p::partMute, v), 1.0f);
+        setParam(*proc, p::sourceTargetId(gristo::kNumModLanes, 0), static_cast<float>(gristo::mod::kFill + gristo::Kick));
+        setParam(*proc, p::sourceAmountId(gristo::kNumModLanes, 0), -1.0f);
+        for (int k = 0; k < gristo::kMaxModPoints; ++k)
+            p::lanePoint(proc->modPoints, 0, k).store(1.0f);
+        const int macroOne = p::parameterTarget(p::laneId(p::macroValue, 0));
+        CHECK(macroOne >= gristo::mod::kNumTargets);
+        if (lanes == 1)
+        {
+            setParam(*proc, p::sourceTargetId(0, 0), static_cast<float>(macroOne));
+            setParam(*proc, p::sourceAmountId(0, 0), 1.0f);
+        }
+        if (lanes == 2) // the lane on Busy instead, pulling it down
+        {
+            setParam(*proc, p::sourceTargetId(0, 0), static_cast<float>(p::parameterTarget(p::busy)));
+            setParam(*proc, p::sourceAmountId(0, 0), -1.0f);
+            setParam(*proc, p::sourceAmountId(gristo::kNumModLanes, 0), 0.0f);
+        }
+        if (macroToMacro) // macro 2, at full, routed to macro 1: ignored
+        {
+            setParam(*proc, p::laneId(p::macroValue, 1), 1.0f);
+            setParam(*proc, p::sourceTargetId(gristo::kNumModLanes + 1, 0), static_cast<float>(macroOne));
+            setParam(*proc, p::sourceAmountId(gristo::kNumModLanes + 1, 0), 1.0f);
+        }
+        proc->pump(2);
+        const Run run = play(*proc, 1600);
+        CHECK(run.unpaired == 0);
+        CHECK(std::abs(getParam(*proc, p::laneId(p::macroValue, 0))) < 1e-6f); // the knob itself stays
+        return run.noteOns[10];
+    };
+    const int free = kicks(0, false);
+    CHECK(free > 4);
+    CHECK_MSG(kicks(1, false) <= 1, "the lane turned macro 1 up, so its fill pull empties the kick");
+    CHECK_MSG(kicks(2, false) <= 1, "the lane pulled Busy down");
+    CHECK_MSG(kicks(0, true) == free, "a macro routed to a macro does nothing");
+}

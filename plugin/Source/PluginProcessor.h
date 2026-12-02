@@ -233,6 +233,7 @@ private:
     void readSettings();
     std::array<int, gristo::kNumModSources * gristo::kModSlotsPerLane> parameterTargets_ {};
     std::array<float, gristo::kNumModSources * gristo::kModSlotsPerLane> parameterOffsets_ {};
+    std::array<bool, gristo::kNumModSources * gristo::kModSlotsPerLane> parameterTargetIsMacro_ {};
     int parameterTargetCount_ = 0;
     bool parameterOffsetsStale_ = false;
     void applySoundSettings(std::int64_t step, bool playing); // lanes applied to the sound knobs at `step`

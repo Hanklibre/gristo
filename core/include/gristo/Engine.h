@@ -112,8 +112,9 @@ public:
 
     // Sum of (amount x lane value) routed to a target at a step (unscaled, -4..4).
     // `firstSource` = kNumModLanes leaves the drawn lanes out (macros only: they also
-    // act while the transport is stopped).
-    float modulationAt(int target, std::int64_t step, int firstSource = 0) const;
+    // act while the transport is stopped). Sources from `endSource` on are left out too
+    // (a macro moved by a lane hears only the lanes, so macros never chase each other).
+    float modulationAt(int target, std::int64_t step, int firstSource = 0, int endSource = kNumModSources) const;
 
     // Maps a normalized velocity into a voice's velocity range.
     float mapVelocity(int voice, float normalized) const;
