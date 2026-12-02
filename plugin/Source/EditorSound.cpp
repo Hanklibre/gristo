@@ -11,8 +11,6 @@ void GristoView::setupSoundPage()
     setupSmallKnob(kitDecay_, p::kitDecay, "Decay");
     setupSmallKnob(kitTone_, p::kitTone, "Tone");
     setupSmallKnob(kitDrive_, p::kitDrive, "Drive");
-    setupSmallKnob(kitReverb_, p::kitReverb, "Reverb");
-    setupSmallKnob(kitDelay_, p::kitDelay, "Delay");
     for (int v = 0; v < gristo::kNumVoices; ++v)
     {
         setupSmallKnob(drumLevels_[v], p::voiceId(p::drumLevel, v), kTriggerNames[v]);
@@ -24,8 +22,6 @@ void GristoView::setupSoundPage()
     setHelp(kitDecay_, "Kit Decay", "Shorter or longer drums. 50% = as designed; turn up for long trap 808 booms.");
     setHelp(kitTone_, "Kit Tone", "Below 50% darker, above 50% brighter and airier.");
     setHelp(kitDrive_, "Kit Drive", "Saturates the whole kit for weight and grit.");
-    setHelp(kitReverb_, "Kit Reverb", "How much of the kit goes to the reverb.");
-    setHelp(kitDelay_, "Kit Delay", "How much of the kit goes to the delay.");
 
     for (int a = 0; a < gristo::sound::kNumSynths; ++a)
     {
@@ -51,9 +47,6 @@ void GristoView::setupSoundPage()
         setupSmallKnob(row.attack, p::laneId(p::synthAttack, a), "Attack");
         setupSmallKnob(row.release, p::laneId(p::synthRelease, a), "Release");
         setupSmallKnob(row.glide, p::laneId(p::synthGlide, a), "Glide");
-        setupSmallKnob(row.level, p::laneId(p::synthLevel, a), "Level");
-        setupSmallKnob(row.reverb, p::laneId(p::synthReverb, a), "Reverb");
-        setupSmallKnob(row.delay, p::laneId(p::synthDelay, a), "Delay");
         setHelp(row.sound, name + "sound", "The built-in synth this arp plays: basses, keys, pads or leads. Pads and keys ring out between notes.");
         setHelp(row.cutoff, name + "Cutoff", "Filter brightness. 50% = as designed. Drag a lane here for filter sweeps.");
         setHelp(row.resonance, name + "Resonance", "Filter emphasis. Turn up on Acid Bass for squelch.");
@@ -61,9 +54,6 @@ void GristoView::setupSoundPage()
         setHelp(row.attack, name + "Attack", "Fade-in time. 50% = as designed; up for swelling pads.");
         setHelp(row.release, name + "Release", "How long notes ring after they end. 50% = as designed.");
         setHelp(row.glide, name + "Glide", "Pitch glide time on slides (overlapping notes from the generator's Slide).");
-        setHelp(row.level, name + "Level", "Volume of this arp's synth.");
-        setHelp(row.reverb, name + "Reverb", "How much of this synth goes to the reverb.");
-        setHelp(row.delay, name + "Delay", "How much of this synth goes to the delay.");
         row.octave = std::make_unique<NumberSelector>(*processor_.state.getParameter(p::laneId(p::synthOctave, a)), "Sound ", -3, 3, " oct", 1, true);
         addAndMakeVisible(*row.octave);
         setHelp(*row.octave, name + "Sound octave (audio)", "Moves the built-in sound up or down in octaves. Audio only: the MIDI it sends doesn't move (that is the MIDI out Shift, next to the channel).");
@@ -119,19 +109,21 @@ void GristoView::setupSoundPage()
     setHelp(delayPing_.button, "Ping-pong", "On: the echoes cross between left and right. Off: both sides repeat together.");
     setHelp(fxTime_.box, "Delay Time", "Echo spacing in note values, synced to the tempo.");
 
-    // Every sound knob can take a lane.
+    // Every sound knob can take a lane. Levels and sends are the Mixer's knobs (strip 0
+    // the kit, then the arps and the chords).
     soundTargets_ = { { &kitTune_, mod::kitTarget(mod::kKitTune) },     { &kitDecay_, mod::kitTarget(mod::kKitDecay) },
                       { &kitTone_, mod::kitTarget(mod::kKitTone) },     { &kitDrive_, mod::kitTarget(mod::kKitDrive) },
-                      { &kitReverb_, mod::kitTarget(mod::kKitReverb) }, { &kitDelay_, mod::kitTarget(mod::kKitDelay) },
+                      { &mixStrips_[0].reverb, mod::kitTarget(mod::kKitReverb) }, { &mixStrips_[0].delay, mod::kitTarget(mod::kKitDelay) },
                       { &fxSize_, mod::kFxSizeTarget },                 { &fxFeedback_, mod::kFxFeedbackTarget },
                       { &synthRows_[gristo::sound::kChordSynth].cutoff, mod::kChordCutoffTarget } };
     for (int a = 0; a < gristo::sound::kNumSynths; ++a)
     {
         auto& row = synthRows_[a];
+        auto& strip = mixStrips_[static_cast<size_t>(1 + a)];
         const std::pair<Knob*, int> knobs[] = { { &row.resonance, mod::kSynthReso }, { &row.env, mod::kSynthEnv },
                                                 { &row.attack, mod::kSynthAttack },  { &row.release, mod::kSynthRelease },
-                                                { &row.level, mod::kSynthLevel },    { &row.reverb, mod::kSynthReverb },
-                                                { &row.delay, mod::kSynthDelay } };
+                                                { &strip.level, mod::kSynthLevel },  { &strip.reverb, mod::kSynthReverb },
+                                                { &strip.delay, mod::kSynthDelay } };
         for (const auto& [knob, which] : knobs)
             soundTargets_.push_back({ knob, mod::synthTarget(a, which) });
     }
@@ -161,14 +153,14 @@ std::vector<juce::Component*> GristoView::soundPageComponents()
         list.push_back(&k.slider);
         list.push_back(&k.label);
     };
-    for (Knob* k : { &kitTune_, &kitDecay_, &kitTone_, &kitDrive_, &kitReverb_, &kitDelay_, &fxSize_, &fxFeedback_ })
+    for (Knob* k : { &kitTune_, &kitDecay_, &kitTone_, &kitDrive_, &fxSize_, &fxFeedback_ })
         addKnob(*k);
     for (auto& k : drumLevels_)
         addKnob(k);
     for (auto& row : synthRows_)
     {
         list.push_back(&row.sound);
-        for (Knob* k : { &row.cutoff, &row.resonance, &row.env, &row.attack, &row.release, &row.glide, &row.level, &row.reverb, &row.delay, &row.duck, &row.body })
+        for (Knob* k : { &row.cutoff, &row.resonance, &row.env, &row.attack, &row.release, &row.glide, &row.duck, &row.body })
             addKnob(*k);
     }
     for (auto& h : soundLaneHandles_)
@@ -180,7 +172,7 @@ std::vector<juce::Component*> GristoView::synthComponents(int synth)
 {
     auto& row = synthRows_[synth];
     std::vector<juce::Component*> list { &row.sound, row.octave.get(), &row.bodyType.box, &row.filter.box, &row.filter.label, &row.algo.box, &row.algo.label };
-    for (Knob* k : { &row.cutoff, &row.resonance, &row.env, &row.attack, &row.release, &row.glide, &row.level, &row.reverb, &row.delay, &row.duck, &row.body,
+    for (Knob* k : { &row.cutoff, &row.resonance, &row.env, &row.attack, &row.release, &row.glide, &row.duck, &row.body,
                      &row.bodyTune, &row.bodyDecay })
     {
         list.push_back(&k->slider);

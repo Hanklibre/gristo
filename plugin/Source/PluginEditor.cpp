@@ -76,13 +76,13 @@ GristoView::GristoView(GristoProcessor& proc)
     }
     for (int t = 0; t < 3; ++t)
     {
-        voiceTabs_[t].setButtonText(t == 0 ? "Pattern" : t == 1 ? "Play" : "Sound");
+        voiceTabs_[t].setButtonText(t == 0 ? "Pattern" : t == 1 ? "Feel" : "Sound");
         voiceTabs_[t].setClickingTogglesState(false);
         voiceTabs_[t].onClick = [this, t] { showVoiceTab(t); };
         addAndMakeVisible(voiceTabs_[t]);
     }
     setHelp(voiceTabs_[0], "Pattern", "What each drum plays: how many notes, how likely, ratchets and its loop length.");
-    setHelp(voiceTabs_[1], "Play", "How each drum is played and sent: feel, swing, velocity, MIDI note and channel, your own sample.");
+    setHelp(voiceTabs_[1], "Feel", "How each drum is played and sent: its share of the humanize, dynamics and swing, its velocity range, MIDI note and channel, your own sample.");
     setHelp(voiceTabs_[2], "Sound", "The sound of the drum selected on the left: tune, decay, tone, punch, noise, drive, pan and its resonant Body.");
     {
         const char* const names[10] = { "Tune", "Decay", "Tone", "Punch", "Noise", "Drive", "Pan", "Body", "Body Tune", "Body Decay" };
@@ -128,7 +128,7 @@ GristoView::GristoView(GristoProcessor& proc)
     setupKnob(dynamics_, p::dynamics, "Dynamics");
     setupToggle(lock_, p::humanizeLock, "Lock humanize");
     setupToggle(linear_, p::linear, "Linear");
-    setupToggle(kitOn_, p::kitOn, "Sound");
+    setupToggle(kitOn_, p::kitOn, "Built-in");
     setupKnob(kitGain_, p::kitGain, "Level");
     setupToggle(freeRun_, p::freeRun, "Play");
     setupKnob(freeTempo_, p::freeTempo, "Tempo");
@@ -211,12 +211,7 @@ GristoView::GristoView(GristoProcessor& proc)
 
     for (auto& slot : slots_)
     {
-        for (int t = 0; t < mod::kNumTargets + p::numParameterTargets(); ++t)
-        {
-            if (t == mod::kNumTargets)
-                slot.target.addSeparator();
-            slot.target.addItem(p::targetDisplayName(t), t + 1);
-        }
+        fillTargetMenu(slot.target);
         addAndMakeVisible(slot.target);
         slot.amount.setSliderStyle(juce::Slider::LinearBar);
         slot.amount.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 60, 20);
@@ -280,7 +275,7 @@ GristoView::GristoView(GristoProcessor& proc)
     setHelp(dynamics_, "Dynamics", "How much softer the weaker notes of the pattern are played. 0 = all the same.");
     setHelp(lock_.button, "Lock", "Humanize repeats every 2 bars instead of varying bar to bar.");
     setHelp(linear_.button, "Linear", "One limb at a time: snare beats kick beats hats and percussion on the same step.");
-    setHelp(kitOn_.button, "Sound", "Built-in drums and arp synths (Sounds tab). Turn off when only your own instruments should play.");
+    setHelp(kitOn_.button, "Built-in sounds", "Gristo's own drums and synths. Turn off when only your own instruments should play (the MIDI still goes out).");
     setHelp(kitGain_, "Level", "Volume of the built-in sounds.");
     setHelp(freeRun_.button, "Free Run", "Play at the Tempo knob while the host transport is stopped (or in the standalone app).");
     setHelp(freeTempo_, "Tempo", "Tempo for Free Run.");
@@ -1628,7 +1623,7 @@ std::vector<juce::Component*> GristoView::drumsPageComponents()
         list.push_back(&k.label);
     };
     for (Knob* k : { &chaos_, &variation_, &mapRandom_, &shuffle_, &shuffleRandom_, &feelMs_, &feelRandom_, &humanize_, &dynamics_,
-                     &kitTune_, &kitDecay_, &kitTone_, &kitDrive_, &kitReverb_, &kitDelay_ })
+                     &kitTune_, &kitDecay_, &kitTone_, &kitDrive_ })
         addKnob(*k);
     for (int v = 0; v < gristo::kNumVoices; ++v)
     {
@@ -1707,6 +1702,93 @@ void GristoView::bindDrumSound(int voice)
     learnables_[&drumCutoff_.slider] = ControlTarget::param(p::voiceId(p::drumCutoff, voice));
     drumCondition_.attachment.reset();
     drumCondition_.attachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(st, p::voiceId(p::voiceCondition, voice), drumCondition_.box);
+}
+
+// The routing targets, one submenu per part of Gristo instead of one list of hundreds.
+// Each knob is listed once: the parameters the engine has its own target for (Fill,
+// the arps' Density, the synths' Cutoff...) only under that target.
+void GristoView::fillTargetMenu(juce::ComboBox& box)
+{
+    static const juce::StringArray engineOwned { "fill", "prob", "mapX", "mapY", "chaos", "shuffle", "feelMs", "humanize",
+                                                 "arpDens", "arpAcc", "arpSlide", "arpGate", "arpOct", "arpLen", "arpProb",
+                                                 "kitTune", "kitDecay", "kitTone", "kitDrive", "kitRev", "kitDly",
+                                                 "synCut", "synRes", "synEnv", "synAtk", "synRel", "synLvl", "synRev", "synDly", "fxSize", "fxFb" };
+    static const juce::StringArray perDrum { "fillRnd", "probRnd", "ratch", "swing", "human", "dyn", "len", "dDiv", "cond", "lock", "lvl",
+                                             "velMin", "velMax", "dTune", "dDecay", "dTone", "dPunch", "dNoise", "dDrive", "dPan", "dBody",
+                                             "dBodyTune", "dBodyDec", "dBodyType", "dEngine", "dFilter", "dCut", "note", "chan" };
+    static const juce::StringArray big { "busy", "loose", "wild", "dirt", "grit", "space", "alive", "macro" };
+    static const juce::StringArray groove { "mapRnd", "variation", "linear", "patMode", "timing", "feeling", "dynamics",
+                                            "shuffleRnd", "feelRnd", "humanizeLock" };
+    juce::StringArray order { "Big knobs and macros", "Pattern and groove" };
+    for (int v = 0; v < gristo::kNumVoices; ++v)
+        order.add(gristo::voiceName(v));
+    for (int a = 0; a < gristo::kNumArps; ++a)
+        order.add("Arp " + juce::String(a + 1));
+    order.addArray({ "Chords", "Kit", "Delay and reverb", "Beads", "Rings", "Other" });
+    std::vector<juce::PopupMenu> menus(static_cast<size_t>(order.size()));
+    auto add = [&](const juce::String& group, int target) {
+        menus[static_cast<size_t>(juce::jmax(0, order.indexOf(group)))].addItem(target + 1, p::targetDisplayName(target));
+    };
+    auto partOfSynth = [](int synth) { return synth < gristo::kNumArps ? "Arp " + juce::String(synth + 1) : juce::String("Chords"); };
+
+    box.addItem(p::targetDisplayName(mod::kNone), mod::kNone + 1);
+    for (int t = mod::kNone + 1; t < mod::kNumTargets + p::numParameterTargets(); ++t)
+    {
+        int arp = 0, synth = 0, which = 0;
+        if (t < mod::kNumTargets)
+        {
+            if (t >= mod::kFill && t < mod::kFill + gristo::kNumVoices)
+                add(gristo::voiceName(t - mod::kFill), t);
+            else if (t >= mod::kProbability && t < mod::kProbability + gristo::kNumVoices)
+                add(gristo::voiceName(t - mod::kProbability), t);
+            else if (t >= mod::kVelocity && t < mod::kVelocity + gristo::kNumVoices)
+                add(gristo::voiceName(t - mod::kVelocity), t);
+            else if (mod::decodeArpTarget(t, arp, which))
+                add("Arp " + juce::String(arp + 1), t);
+            else if (mod::decodeSynthTarget(t, synth, which))
+                add(partOfSynth(synth), t);
+            else if (t >= mod::kSoundBase && t < mod::kSoundBase + mod::kKitTargets)
+                add("Kit", t);
+            else if (t == mod::kFxSizeTarget || t == mod::kFxFeedbackTarget)
+                add("Delay and reverb", t);
+            else
+                add("Pattern and groove", t);
+            continue;
+        }
+        const juce::String id = p::parameterTargetId(t);
+        const juce::String base = id.trimCharactersAtEnd("0123456789_").trimCharactersAtEnd("0123456789");
+        if (id.isEmpty() || base == "fxRevType" || engineOwned.contains(base))
+            continue;
+        // The part a parameter belongs to: its first number (drum, arp or synth).
+        const int index = id.substring(base.length()).getIntValue();
+        if (big.contains(base))
+            add("Big knobs and macros", t);
+        else if (groove.contains(base))
+            add("Pattern and groove", t);
+        else if (perDrum.contains(base))
+            add(gristo::voiceName(juce::jlimit(0, gristo::kNumVoices - 1, index)), t);
+        else if (base == "partMute" || base == "partSolo")
+            add(index < gristo::kNumVoices ? juce::String(gristo::voiceName(index)) : partOfSynth(index - gristo::kNumVoices), t);
+        else if (base.startsWith("arp"))
+            add("Arp " + juce::String(juce::jlimit(0, gristo::kNumArps - 1, index) + 1), t);
+        else if (base.startsWith("syn"))
+            add(partOfSynth(juce::jlimit(0, gristo::sound::kNumSynths - 1, index)), t);
+        else if (base.startsWith("ch"))
+            add("Chords", t);
+        else if (base.startsWith("kit"))
+            add("Kit", t);
+        else if (base.startsWith("bds"))
+            add("Beads", t);
+        else if (base.startsWith("rng"))
+            add("Rings", t);
+        else if (base.startsWith("dly") || base.startsWith("rev") || base.startsWith("fx"))
+            add("Delay and reverb", t);
+        else
+            add("Other", t);
+    }
+    for (int g = 0; g < order.size(); ++g)
+        if (menus[static_cast<size_t>(g)].getNumItems() > 0)
+            box.getRootMenu()->addSubMenu(order[g], menus[static_cast<size_t>(g)]);
 }
 
 // A knob the engine has no lane target for: lanes and macros reach it as a parameter.
@@ -2051,7 +2133,6 @@ void GristoView::paint(juce::Graphics& g)
         g.setColour(colours::dim);
         g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
         g.drawText("RESONATOR", px + 24, py + 104, 200, 16, juce::Justification::centredLeft);
-        g.drawText("OUT", px + 660, py + 104, 200, 16, juce::Justification::centredLeft);
     }
     else
     {
@@ -2269,9 +2350,9 @@ void GristoView::resized()
     // Kit
     soundKit_.box.setBounds(px + 832, py + 26, 114, 28);
     {
-        Knob* kitKnobs[] = { &kitTune_, &kitDecay_, &kitTone_, &kitDrive_, &kitReverb_, &kitDelay_ };
-        for (int i = 0; i < 6; ++i)
-            placeLabeled(*kitKnobs[i], { px + 838 + (i % 2) * 112, py + 66 + (i / 2) * 106, 104, 96 });
+        Knob* kitKnobs[] = { &kitTune_, &kitDecay_, &kitTone_, &kitDrive_ };
+        for (int i = 0; i < 4; ++i)
+            placeLabeled(*kitKnobs[i], { px + 838 + (i % 2) * 112, py + 76 + (i / 2) * 130, 104, 110 });
     }
 
     // Groove
@@ -2336,9 +2417,7 @@ void GristoView::resized()
         if (ringsOctave_ != nullptr)
             ringsOctave_->setBounds(px + 750, ry + 20, 110, 24);
         for (int i = 0; i < 4; ++i)
-            placeLabeled(ringsKnobs_[i], { px + 24 + i * 150, py + 128, 140, 170 });
-        for (int i = 0; i < 4; ++i)
-            placeLabeled(ringsMix_[i], { px + 660 + i * 100, py + 140, 96, 130 });
+            placeLabeled(ringsKnobs_[i], { px + 24 + i * 200, py + 128, 160, 170 });
         ringsNote_.setBounds(px + 24, py + 320, kPageW - 48, 150);
     }
     // Beads, under the effects
@@ -2371,10 +2450,11 @@ void GristoView::resized()
         row.bodyTune.label.setBounds(px + 136, py + 415, 50, 12);
         row.bodyDecay.slider.setBounds(px + 186, py + 388, 38, 28);
         row.bodyDecay.label.setBounds(px + 180, py + 415, 50, 12);
-        // Two rows: the macros (and the sends), then the sound's own controls.
-        Knob* knobs[] = { &row.cutoff, &row.resonance, &row.env, &row.attack, &row.release, &row.glide, &row.level, &row.body, &row.reverb, &row.delay, &row.duck };
-        for (int i = 0; i < 11; ++i)
-            placeLabeled(*knobs[i], { px + 240 + i * 74 + (i >= 8 ? 14 : 0), py + 318, 68, 80 });
+        // Two rows of eight: the shared controls, then the sound's own (its level and sends:
+        // the Mixer).
+        Knob* knobs[] = { &row.cutoff, &row.resonance, &row.env, &row.attack, &row.release, &row.glide, &row.body, &row.duck };
+        for (int i = 0; i < 8; ++i)
+            placeLabeled(*knobs[i], { px + 240 + i * 74, py + 318, 68, 80 });
         for (int k = 0; k < gristo::sound::kSynthToneKnobs; ++k)
             placeLabeled(row.tone[k], { px + 240 + k * 74, py + 410, 68, 80 });
         row.filter.label.setBounds(px + 848, py + 414, 200, 14);

@@ -101,5 +101,19 @@ Done since the audit (Dec 2026):
 
 Also: arp and stab triggers can be pre (as before) or post mute/solo.
 
+Round of 2 Dec 2026 (user feedback: sounds, macros, clutter):
+
+- UX 13 (hidden dependencies): every knob a lane or macro reaches now shows rings,
+  including Busy / Loose / Wild and the macros, which lanes can now move.
+- UX 9 / 10 (disclosure, no hidden modes): one home per control. Levels and sends
+  were on up to three pages (Sound panels, Kit panel, Rings page and the Mixer);
+  they live on the Mixer only. "Play" meant three things (transport, the page without
+  Edit, a drum tab): the tab is "Feel", the top-bar sound switch "Built-in".
+- Routing: the target menu (600 flat entries, about 70 of them listed twice) is
+  grouped by part and lists each knob once.
+- Sound quality: the kits are balanced against their kicks and the synths have
+  headroom against the drums (the mix used to sit on the output clipper); tests pin
+  both.
+
 Still open: the tablet layout (5), juxtaposing two patterns side by side (UX 14), host
 sync status at a glance (UX 6), splitting `paint` and `resized` by page.

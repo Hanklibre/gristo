@@ -76,18 +76,10 @@ void GristoView::setupRings()
         setupKnob(ringsKnobs_[i], ids[i], names[i]);
         setHelp(ringsKnobs_[i], juce::String("Rings ") + names[i], help[i]);
     }
-    const juce::String mixIds[4] = { p::ringsLevel, p::ringsReverb, p::ringsDelay, p::ringsBeads };
-    const char* const mixNames[4] = { "Level", "Reverb", "Delay", "Into Beads" };
-    const char* const mixHelp[4] = { "How loud Rings is in the mix (or on its own output).", "How much goes to the reverb.",
-                                     "How much goes to the delay.", "How much Beads records of it: grains of the resonance." };
-    for (int i = 0; i < 4; ++i)
-    {
-        setupKnob(ringsMix_[i], mixIds[i], mixNames[i]);
-        setHelp(ringsMix_[i], juce::String("Rings ") + mixNames[i], mixHelp[i]);
-    }
     ringsNote_.setText("Rings rings on every note of the part it is played by, at that note's pitch: it follows the song's key "
                        "through the arp or the chords. Try Drums as the exciter with a modal model for tuned percussion, "
                        "or a high Damping with the chords for long, singing strings.\n\n"
+                       "Its level and its sends (reverb, delay, into Beads) are on the Mixer, with the other channels.\n\n"
                        "Its own output: switch on Separate outputs (FX / Beads page) and enable the Rings output in your DAW. "
                        "The odd voices (or one pickup) go left, the even ones right, as on the module's two outputs.",
                        juce::dontSendNotification);
@@ -105,12 +97,11 @@ std::vector<juce::Component*> GristoView::ringsPageComponents()
         list.push_back(&c->box);
         list.push_back(&c->label);
     }
-    for (auto* knobs : { ringsKnobs_, ringsMix_ })
-        for (int i = 0; i < 4; ++i)
-        {
-            list.push_back(&knobs[i].slider);
-            list.push_back(&knobs[i].label);
-        }
+    for (int i = 0; i < 4; ++i)
+    {
+        list.push_back(&ringsKnobs_[i].slider);
+        list.push_back(&ringsKnobs_[i].label);
+    }
     return list;
 }
 
@@ -188,8 +179,8 @@ void GristoView::setupMixer()
             setHelp(strip.solo.button, name + " solo", "Only soloed channels sound (the delay and reverb returns stay).");
         }
     }
-    mixerNote_.setText("Order: the parts and Rings feed the Delay, the Delay feeds Beads, all of them feed the Reverb. "
-                       "Kit levels are per drum, on the left. The Delay's sound is on the FX / Beads page.",
+    mixerNote_.setText("Every level and send lives here. Order: the parts and Rings feed the Delay, the Delay feeds Beads, "
+                       "all of them feed the Reverb. Kit levels are per drum, on the left. The Delay's sound is on the FX / Beads page.",
                        juce::dontSendNotification);
     mixerNote_.setFont(juce::FontOptions(11.5f));
     mixerNote_.setColour(juce::Label::textColourId, colours::dim);

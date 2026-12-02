@@ -247,7 +247,7 @@ void GristoView::setupChordPage()
     setHelp(catchButton_, "Catch", "Heard a phrase you like? Catch makes it loop. Press again to let the harmony wander on. Moving home moves the whole loop.");
     setHelp(chordRate_.box, "Chord length", "Wander: how long each chord lasts. Progression: how long a chord you add lasts (then drag its edge in the strip).");
     setHelp(chordPhrase_.box, "Phrase", "The walk starts again from home every 2, 4 or 8 bars.");
-    setHelp(chordPlay_.box, "Play", "Off: only feeds the arps. Held: chords sustain. Stabs: chords hit with the chosen drum voices.");
+    setHelp(chordPlay_.box, "Chords played as", "Off: only feeds the arps. Held: chords sustain. Stabs: chords hit with the chosen drum voices.");
     setHelp(chordOctave_.box, "Octave", "Where the chords sit: moves the MIDI notes and the sound together. (MIDI shift moves only the MIDI; Sound octave only the sound.)");
     setHelp(chordVoicing_.box, "Voicing", "Close: root position. Smooth: one octave, notes move as little as possible (+ bass: root below). Drop 2 / Open: wider, piano-like. Rootless: no root (neo-soul keys). Shell: root, 3rd, 7th and the top colour. Upper + bass: root-fifth below, colours above.");
     setHelp(chordChance_, "Note chance", "Chance of each note of a chord to sound, rolled per note every time a chord starts. Lower: chords that thin out and change shape. If every note misses, the lowest plays.");

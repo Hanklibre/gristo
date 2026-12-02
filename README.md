@@ -80,6 +80,38 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
   arps), the arps on channels 1, 2 and 4 (3 is the chords) with an Out Shift each, plus the built-in
   sounds, so it makes sound straight away.
 
+### Better-sounding kits and synths, Comp, lanes on the macros, a cleaner layout
+
+* **Every drum kit revoiced and balanced.** Measured every kit drum (spectral balance,
+  decay, pitch, K-weighted loudness) and fixed what stood out: the hats now carry
+  their energy at 6-10 kHz (they were dull and clanky, at 3-4 kHz), snares have
+  body instead of hiss, kicks have an attack you hear on laptop speakers, the 808s a
+  little grit, and the sine "boops" became 909-style toms, rims and woodblocks.
+  Every drum sits at a fixed distance from its kick (snare level with it, hats 9 LU
+  under, open hats 7.5): before, open hats could be louder than the kick. Every kick
+  is equally loud, so kits swap without a jump.
+* **Synths:** Dark Pad, Phase Pad and Fold Drone sang an octave (and a fifth) away
+  from their notes, which smeared chords; Chip Arp arpeggiated a major triad against
+  minor chords; Ring Bell had nothing near its note. Fixed, and tested.
+* **Headroom:** the synths played 5-18 dB over the drums and the mix sat on the
+  output's soft clipper. The synth channels now have headroom: a bass line sits
+  level with the kick, the chords a little under it, and the presets play clean.
+* **Comp** (chords page): the chords improvise how they are played, as a keyboard
+  player comps: grace notes slid into the top note, the upper notes struck again in
+  short answers while the bass holds. With Held, they answer the drums lit under
+  Rhythm (the cues), and now and then an offbeat of their own; with Stabs, grace notes
+  into the stabs. 0 plays exactly as set.
+* **Lanes reach the macros:** drop a lane on Busy, Loose, Wild, a macro (M1-M8), or
+  any knob at all; right-click a macro for "Modulate with lane". Routes to every
+  knob show rings. Macros never move macros.
+* **One home per control:** levels and sends live on the Mixer only (they were also
+  on the Sound panels, the Kit panel and the Rings page), so the Sound panels are two
+  tidy rows of eight. The drum tab "Play" is now **Feel** and the top bar's "Sound"
+  switch **Built-in**, so "Play" means one thing. The routing target menu is grouped
+  by part (Big knobs and macros, Pattern and groove, each drum, each arp, Chords,
+  Kit, effects) instead of 600 entries, and lists each knob once (about 70 were in
+  it twice).
+
 ### More chord styles
 
 * The chart's style browser now has **17 styles and 97 progressions**: Jazz, Neo-soul,

@@ -130,6 +130,7 @@ private:
     int soundVoice_ = -1;
     void bindDrumSound(int voice);
     void showKnobMenu(juce::Slider& knob);
+    void fillTargetMenu(juce::ComboBox& box); // the routing targets, grouped by part
     int voiceTab_ = 0;
     void showVoiceTab(int tab);
     std::unique_ptr<VelocityRange> velocityRanges_[gristo::kNumVoices];
@@ -205,7 +206,8 @@ private:
     {
         juce::ComboBox sound;
         std::unique_ptr<ComboIdAttachment> soundAttachment; // the menu is grouped by category
-        Knob cutoff, resonance, env, attack, release, glide, level, reverb, delay, duck, body, bodyTune, bodyDecay;
+        // Level and the sends live on the Mixer (one home per control).
+        Knob cutoff, resonance, env, attack, release, glide, duck, body, bodyTune, bodyDecay;
         Choice bodyType;
         std::unique_ptr<NumberSelector> octave;
         // The sound's own controls: their names follow the sound's engine.
@@ -215,7 +217,7 @@ private:
     };
     void updateToneLabels(int synth);
     Choice soundKit_, fxTime_;
-    Knob kitTune_, kitDecay_, kitTone_, kitDrive_, kitReverb_, kitDelay_, fxSize_, fxFeedback_;
+    Knob kitTune_, kitDecay_, kitTone_, kitDrive_, fxSize_, fxFeedback_; // the kit's sends: on the Mixer
     Knob drumLevels_[gristo::kNumVoices];
     SynthRow synthRows_[gristo::sound::kNumSynths];
 
@@ -304,7 +306,7 @@ private:
     Toggle ringsOn_;
     Choice ringsSource_, ringsModel_, ringsPoly_, ringsExciter_;
     std::unique_ptr<NumberSelector> ringsOctave_;
-    Knob ringsKnobs_[4], ringsMix_[4];
+    Knob ringsKnobs_[4]; // its level and sends: on the Mixer
     juce::Label ringsNote_;
     void setupRings();
     std::vector<juce::Component*> ringsPageComponents();
