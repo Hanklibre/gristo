@@ -6,6 +6,7 @@
 #include "gristo/sound/Sound.h"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <set>
 #include <vector>
@@ -21,6 +22,10 @@ struct Ev
     int note;
     float velocity;
     bool on;
+    bool operator==(const Ev& o) const
+    {
+        return sample == o.sample && voice == o.voice && note == o.note && on == o.on && std::abs(velocity - o.velocity) < 1e-6f;
+    }
 };
 
 constexpr double kSr = 48000.0;
@@ -1044,4 +1049,98 @@ TEST("harmony: bold suggestions connect but surprise; fitting the neighbours kee
     // Between C and Am, a chord near G fits as Em (two notes in common with each).
     const int fitted = fitBetween(p, cellCode(2, 0), c, cellCode(-1, 0));
     CHECK(fitted == cellCode(1, 0));
+}
+
+TEST("chords: Comp improvises: grace notes into the top, answers to the cue drums, the bass holds")
+{
+    auto play = [](float comp, ChordPlay mode, int blockSize) {
+        EngineParams p = fourOnFloor();
+        p.chords = cMajor();
+        p.chords.voicing = ChordVoicing::SmoothBass;
+        p.chords.wander = 1.0f; // a new chord every bar
+        p.chords.play = mode;
+        p.chords.stabTriggers = { true, false, false, false, false, false }; // the kick cues
+        p.chords.comp = comp;
+        return render(p, blockSize, kBar * 16);
+    };
+    // Every note: on, off, on, off... per pitch, and nothing left sounding.
+    auto paired = [](const std::vector<Ev>& events) {
+        std::map<int, int> sounding;
+        bool ok = true;
+        for (const auto& e : events)
+            if (e.voice == kChordVoice)
+            {
+                int& n = sounding[e.note];
+                ok = ok && (e.on ? n == 0 : n == 1);
+                n = e.on ? 1 : 0;
+            }
+        for (const auto& [note, n] : sounding)
+            ok = ok && n == 0;
+        return ok;
+    };
+    auto ons = [](const std::vector<Ev>& events) {
+        return std::count_if(events.begin(), events.end(), [](const Ev& e) { return e.on && e.voice == kChordVoice; });
+    };
+
+    const auto plain = play(0.0f, ChordPlay::Held, 256), comped = play(0.9f, ChordPlay::Held, 256);
+    CHECK(paired(plain) && paired(comped));
+    CHECK_MSG(ons(comped) > ons(plain) * 2, ons(comped) << " notes comped vs " << ons(plain) << " held");
+    CHECK(play(0.9f, ChordPlay::Held, 64) == comped);  // block-size independent
+    CHECK(play(0.9f, ChordPlay::Held, 256) == comped); // and the same every time
+
+    // The kick's samples, and each bar's chord (Comp never changes the harmony).
+    std::set<std::int64_t> kicks;
+    std::map<std::int64_t, std::set<int>> chordOfBar;
+    std::map<std::int64_t, int> bassOfBar;
+    for (const auto& e : plain)
+    {
+        if (e.on && e.voice == Kick)
+            kicks.insert(e.sample);
+        if (e.on && e.voice == kChordVoice)
+        {
+            chordOfBar[e.sample / kBar].insert(e.note);
+            bassOfBar[e.sample / kBar] = *chordOfBar[e.sample / kBar].begin();
+        }
+    }
+    int answers = 0, onKick = 0, graces = 0, bassRestruck = 0;
+    std::map<int, std::int64_t> graceOn;
+    for (const auto& e : comped)
+    {
+        if (e.voice != kChordVoice)
+            continue;
+        const auto& held = chordOfBar[e.sample / kBar];
+        if (!e.on)
+        {
+            if (graceOn.count(e.note) != 0) // a grace note lasts a 32nd at most
+            {
+                CHECK(e.sample - graceOn[e.note] <= kBar / 32 + 2);
+                graceOn.erase(e.note);
+            }
+            continue;
+        }
+        if (held.count(e.note) == 0) // not a chord note: a grace, a step or two under one
+        {
+            ++graces;
+            graceOn[e.note] = e.sample;
+            CHECK(held.count(e.note + 1) == 1 || held.count(e.note + 2) == 1);
+            continue;
+        }
+        if (e.sample % kBar < kBar / 32 + 50) // the chord's own start (its top note maybe after a grace)
+            continue;
+        ++answers;
+        bassRestruck += e.note == bassOfBar[e.sample / kBar] ? 1 : 0;
+        bool nearKick = false;
+        for (std::int64_t k = e.sample - 800; k <= e.sample; ++k)
+            nearKick = nearKick || kicks.count(k) != 0;
+        onKick += nearKick ? 1 : 0;
+    }
+    CHECK(answers > 20);
+    CHECK_MSG(onKick * 2 > answers, onKick << " of " << answers << " answers on the kick");
+    CHECK(graces > 3);
+    CHECK(bassRestruck == 0); // the bass holds
+
+    // Stabs: grace notes slide into the top of the stabs; still paired.
+    const auto stabs = play(1.0f, ChordPlay::Stabs, 256), plainStabs = play(0.0f, ChordPlay::Stabs, 256);
+    CHECK(paired(stabs));
+    CHECK(ons(stabs) > ons(plainStabs));
 }

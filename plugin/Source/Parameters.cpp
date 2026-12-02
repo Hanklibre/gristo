@@ -519,6 +519,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                                                                 "Arp " + juce::String(a + 1) + " Triggers", juce::StringArray { "Pre mute/solo", "Post mute/solo" }, 0));
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { chordStabMute, kVersion }, "Chord Stab Triggers",
                                                             juce::StringArray { "Pre mute/solo", "Post mute/solo" }, 0));
+    layout.add(percentParam(chordComp, "Chord Comp", 0.0f));
     return layout;
 }
 
@@ -676,6 +677,7 @@ EngineParams readEngineParams(const juce::AudioProcessorValueTreeState& s, const
     }
     c.shift = static_cast<int>(load(s, chordShift));
     c.stabsFollowMute = load(s, chordStabMute) > 0.5f;
+    c.comp = load(s, chordComp);
     if (edits != nullptr)
         for (int v = 0; v < kNumVoices; ++v)
             for (int k = 0; k < kPatternSteps; ++k)

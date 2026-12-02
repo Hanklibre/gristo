@@ -10,6 +10,20 @@ namespace gristo {
 
 namespace {
 constexpr std::uint32_t kStabChanceStream = 0x57AB5u;
+constexpr std::uint32_t kCompStream = 0xC0A1Bu;
+
+// The note a grace note slides up from: a semitone under `note`, or a whole tone if
+// that is in the chord (a held note can't be struck twice); -1: none fits.
+int gracePitch(const gristo::Chord& chord, int note)
+{
+    for (const int below : { 1, 2 })
+    {
+        const int pitch = note - below;
+        if (pitch >= 0 && std::find(chord.notes.begin(), chord.notes.begin() + chord.count, pitch) == chord.notes.begin() + chord.count)
+            return pitch;
+    }
+    return -1;
+}
 constexpr float kMinVelocity = 1.0f / 127.0f;
 constexpr int kMaxStepsPerBlock = 4096;
 constexpr double kSlideOverlapBeats = 0.02; // legato overlap for slides (~10 ms at 120 bpm)
@@ -281,7 +295,8 @@ void Engine::dropChordOnsAfter(double beats)
 }
 
 // Note-ons of a chord, spread by the strum. offBeats < 0: no note-offs (held chord).
-void Engine::startChordNotes(const Chord& chord, double beats, float velocity, double bpm, double offBeats)
+void Engine::startChordNotes(const Chord& chord, double beats, float velocity, double bpm, double offBeats, int graceIndex,
+                             double graceBeats)
 {
     const ChordParams& cp = params_.chords;
     const double gap = static_cast<double>(std::clamp(cp.strumMs, 0.0f, 200.0f)) / 1000.0 * bpm / 60.0;
@@ -290,12 +305,78 @@ void Engine::startChordNotes(const Chord& chord, double beats, float velocity, d
     ++chord_.strums;
     for (int i = 0; i < chord.count; ++i)
     {
-        const double on = beats + gap * (down ? chord.count - 1 - i : i);
+        double on = beats + gap * (down ? chord.count - 1 - i : i);
         const int note = chord.notes[static_cast<size_t>(i)];
+        // A grace note: on the beat, a step below, sliding into the chord note.
+        if (const int grace = i == graceIndex ? gracePitch(chord, note) : -1; grace >= 0)
+        {
+            pending_.push_back({ on, kChordVoice, velocity * 0.8f, true, grace });
+            on += graceBeats;
+            pending_.push_back({ on, kChordVoice, 0.0f, false, grace });
+        }
         pending_.push_back({ on, kChordVoice, velocity, true, note });
         if (offBeats >= 0.0)
             pending_.push_back({ std::max(offBeats, on + 0.02), kChordVoice, 0.0f, false, note });
+        else
+            chord_.heldOn[static_cast<size_t>(i)] = on;
     }
+}
+
+// A grace note lasts a 32nd, or 70 ms at slow tempos: quick enough to be an ornament.
+double Engine::graceBeats(double bpm) const { return std::min(0.125, 0.07 * bpm / 60.0); }
+
+void Engine::compStep(std::int64_t s, double beats, double ppqStart, double bpm, float lo, float hi)
+{
+    const ChordParams& cp = params_.chords;
+    ChordState& st = chord_;
+    const float amount = std::clamp(cp.comp, 0.0f, 1.0f);
+    const int count = st.held.count;
+    if (amount <= 0.0f || !st.haveChord || count == 0)
+        return;
+    // Room to breathe: no two answers on neighbouring 16ths (until the very top).
+    if (s - st.lastComp < (amount > 0.85f ? 1 : 2))
+        return;
+    // Not just before the next chord: the change itself is the next event.
+    if (chordPositionAt(s + 1 + std::clamp(cp.heldPush, -8, 8)).serial != st.lastSerial)
+        return;
+
+    // A cue drum hit is answered often; otherwise, now and then, an offbeat of its own
+    // (the "and" more than the "e" and "a"), never on the beat where the chord already is.
+    HitInfo cue;
+    double earliest = 0.0;
+    const bool cued = stabHit(s, bpm, cue, earliest);
+    const int inBeat = static_cast<int>(floorMod(s, kStepsPerBeat));
+    const float chance = cued ? 0.15f + 0.7f * amount : inBeat == 0 ? 0.0f : (inBeat == 2 ? 0.25f : 0.1f) * amount * amount;
+    if (rnd::unit(rnd::hash(cp.seed, kCompStream, s, 0)) >= chance)
+        return;
+
+    // Which notes: the upper two (with the bass holding), sometimes all but the bass.
+    const bool wide = rnd::unit(rnd::hash(cp.seed, kCompStream, s, 1)) < 0.3f * amount;
+    const int struck = count <= 2 ? count : (wide ? count - 1 : 2);
+    const double t = cued ? std::max(cue.timeBeats, ppqStart) : beats;
+    const float velocity = std::clamp(cued ? lo + (hi - lo) * (0.45f + 0.5f * cue.velocityNorm) : lo + (hi - lo) * 0.25f,
+                                      kMinVelocity, 1.0f);
+    // A hand never lands quite flat: a few ms between the notes, low to high.
+    const double spread = (0.002 + 0.01 * rnd::unit(rnd::hash(cp.seed, kCompStream, s, 2))) * bpm / 60.0;
+    const bool grace = rnd::unit(rnd::hash(cp.seed, kCompStream, s, 3)) < 0.35f * amount;
+    for (int k = 0; k < struck; ++k)
+    {
+        const int i = count - struck + k;
+        const int note = st.held.notes[static_cast<size_t>(i)];
+        if (st.heldOn[static_cast<size_t>(i)] >= t) // still waiting for its strum: leave it
+            continue;
+        double on = t + spread * k;
+        pending_.push_back({ t, kChordVoice, 0.0f, false, note });
+        if (const int g = grace && i == count - 1 ? gracePitch(st.held, note) : -1; g >= 0)
+        {
+            pending_.push_back({ on, kChordVoice, velocity * 0.8f, true, g });
+            on += graceBeats(bpm);
+            pending_.push_back({ on, kChordVoice, 0.0f, false, g });
+        }
+        pending_.push_back({ on, kChordVoice, velocity, true, note });
+        st.heldOn[static_cast<size_t>(i)] = on;
+    }
+    st.lastComp = s;
 }
 
 void Engine::processChords(double ppqStart, double ppqEnd, double bpm)
@@ -362,12 +443,19 @@ void Engine::processChords(double ppqStart, double ppqEnd, double bpm)
                     if (!p.noteOn && p.voice == kChordVoice && p.beats > beats)
                         p.beats = beats;
                 const float velocity = std::clamp(lo + (hi - lo) * 0.7f, kMinVelocity, 1.0f);
-                startChordNotes(chord, beats, velocity, bpm, -1.0);
+                // Comp: sometimes the top note is slid into (not on a re-strike, which
+                // repeats the chord as it is).
+                const bool grace = !byKeys && !restruck && chord.count > 0
+                                   && rnd::unit(rnd::hash(cp.seed, kCompStream, s, 4)) < 0.6f * std::clamp(cp.comp, 0.0f, 1.0f);
+                startChordNotes(chord, beats, velocity, bpm, -1.0, grace ? chord.count - 1 : -1, graceBeats(bpm));
+                st.lastComp = s;
                 st.held = chord;
                 st.haveChord = chord.count > 0;
                 st.lastSerial = pos.serial;
                 st.lastStrike = strike;
             }
+            else if (!byKeys)
+                compStep(s, beats, ppqStart, bpm, lo, hi);
             if (byKeys)
             {
                 st.nextStep = static_cast<std::int64_t>(std::ceil(ppqEnd * kStepsPerBeat - 1e-9));
@@ -398,7 +486,9 @@ void Engine::processChords(double ppqStart, double ppqEnd, double bpm)
                         p.beats = std::min(p.beats, best.timeBeats);
                 const float velocity = std::clamp(lo + (hi - lo) * best.velocityNorm, kMinVelocity, 1.0f);
                 const double off = best.timeBeats + std::max(0.02, static_cast<double>(cp.stabGateSteps) / kStepsPerBeat);
-                startChordNotes(chord, best.timeBeats, velocity, bpm, off);
+                const bool grace = chord.count > 0 && rnd::unit(rnd::hash(cp.seed, kCompStream, s, 4)) < 0.5f * std::clamp(cp.comp, 0.0f, 1.0f);
+                startChordNotes(chord, best.timeBeats, velocity, bpm, off, grace ? chord.count - 1 : -1,
+                                std::min(graceBeats(bpm), 0.5 * (off - best.timeBeats)));
             }
         }
         ++st.nextStep;

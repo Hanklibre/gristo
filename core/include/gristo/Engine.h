@@ -184,13 +184,20 @@ private:
         Chord held;                 // notes of the held chord (MIDI out notes)
         std::int64_t strums = 0;    // chords started (Alternate strum direction)
         std::array<bool, 128> sounding {};
+        std::array<double, kMaxChordNotes> heldOn {}; // when each held note (last) started
+        std::int64_t lastComp = -1000;              // the step of the last Comp answer
     };
 
     static float normalizedVelocity(const EngineParams& ep, const VoiceHit& hit, int voice);
     bool chordsActive() const;
     void releaseHeldChord(double beats);
     void dropChordOnsAfter(double beats);
-    void startChordNotes(const Chord& chord, double beats, float velocity, double bpm, double offBeats);
+    // `graceIndex` >= 0: that note is slid into from just below (Comp), `graceBeats` late.
+    void startChordNotes(const Chord& chord, double beats, float velocity, double bpm, double offBeats, int graceIndex = -1,
+                         double graceBeats = 0.0);
+    // Comp: at a step of a held chord, maybe an answer (the upper notes struck again).
+    void compStep(std::int64_t step, double beats, double ppqStart, double bpm, float lo, float hi);
+    double graceBeats(double bpm) const;
     void processChords(double ppqStart, double ppqEnd, double bpm);
     // Stabs: the loudest hit of the stab drums at a step (and the earliest time any of
     // them could sound); the index of that stab hit in its bar, for Every.

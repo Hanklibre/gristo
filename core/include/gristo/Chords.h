@@ -101,6 +101,12 @@ struct ChordParams
     // starts (a held chord or a stab). If every note misses, the lowest one plays.
     float noteChance = 1.0f;
     StrumDirection strumDirection = StrumDirection::Up;
+    // Comp: how much the chord part improvises the way it plays, as a keyboard player
+    // comps: a grace note slid into the top note, the upper notes struck again in short
+    // rhythmic answers (to the stab trigger drums, the "cues", and now and then on an
+    // offbeat of their own), while the bass note holds. 0 = plays exactly as set.
+    // Held: all of it; Stabs: grace notes into the stabs.
+    float comp = 0.0f;
 };
 
 struct Chord

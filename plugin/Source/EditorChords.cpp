@@ -23,7 +23,8 @@ void GristoView::setupChordPage()
     for (int v = 0; v < gristo::kNumVoices; ++v)
     {
         setupToggle(chordStabs_[v], p::voiceId(p::chordStab, v), kTriggerNames[v]);
-        setHelp(chordStabs_[v].button, juce::String("Stab on ") + gristo::voiceName(v), "Play mode Stabs: the chord plays on hits of this voice.");
+        setHelp(chordStabs_[v].button, juce::String("Stab / cue: ") + gristo::voiceName(v),
+                "Stabs: the chord plays on hits of this drum. Held with Comp up: the chords answer this drum's hits.");
     }
     auto& st = processor_.state;
     chordChannel_ = std::make_unique<NumberSelector>(*st.getParameter(p::chordChannel), "MIDI ch ", 1, 16);
@@ -42,6 +43,9 @@ void GristoView::setupChordPage()
     setupSmallKnob(chordGate_, p::chordGate, "Gate");
     setupSmallKnob(chordStrum_, p::chordStrum, "Strum");
     setupSmallKnob(chordChance_, p::chordNoteChance, "Chance");
+    setupSmallKnob(chordComp_, p::chordComp, "Comp");
+    setHelp(chordComp_, "Comp", "The chords improvise as a keyboard player comps: grace notes into the top note, the upper notes struck again "
+                                "while the bass holds, answering the drums lit under Rhythm. 0 = exactly as set.");
     setupSmallKnob(chordStabChance_, p::chordStabChance, "Stab %");
     setHelp(chordStabChance_, "Stab chance", "Stabs: the chance of each stab to play at all (the notes of the ones that play still roll Chance).");
     setupChoice(chordPush_, p::chordPush, "Push");
@@ -262,7 +266,7 @@ std::vector<juce::Component*> GristoView::chordPageComponents()
                                          &chordPlay_.box, &chordOctave_.box, chordChannel_.get(), chordShift_.get(), chordVelocity_.get(),
                                          &chordOutLabel_, &chordNowLabel_, &harmonyPad_, &catchButton_, &progression_, &useWalk_, &clearProgression_,
                                          &wanderBar_, &chordGate_.slider, &chordGate_.label,
-                                         &chordStrum_.slider, &chordStrum_.label, &chordChance_.slider, &chordChance_.label, &chordStabChance_.slider, &chordStabChance_.label,
+                                         &chordStrum_.slider, &chordStrum_.label, &chordChance_.slider, &chordChance_.label, &chordComp_.slider, &chordComp_.label, &chordStabChance_.slider, &chordStabChance_.label,
                                          &chordPush_.box, &chordRestrike_.box, &chordStabEvery_.box, &chordVoicing_.box,
                                          &chordStrumDir_.box, &addChord_, &chordReset_.box, &chordStabMute_.box };
     for (auto& t : chordStabs_)
@@ -405,8 +409,9 @@ void GristoView::updateChordPageLayout(const gristo::ChordParams& c)
         show(k->slider, stabs);
         show(k->label, stabs);
     }
+    // The drums: what stabs play on, or (Held, with Comp up) the cues Comp answers.
     for (auto& t : chordStabs_)
-        show(t.button, stabs);
+        show(t.button, stabs || (held && c.comp > 0.0f));
 }
 
 void GristoView::updateChordPage(const gristo::EngineParams& params)

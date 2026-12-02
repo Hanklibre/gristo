@@ -251,7 +251,7 @@ private:
     Choice chordKey_, chordMinor_, chordMode_, chordRate_, chordPhrase_, chordPlay_, chordOctave_, chordVoicing_, chordStrumDir_;
     std::unique_ptr<NumberSelector> chordChannel_, chordShift_;
     std::unique_ptr<VelocityRange> chordVelocity_;
-    Knob chordWander_, chordGate_, chordStrum_, chordChance_, chordStabChance_;
+    Knob chordWander_, chordGate_, chordStrum_, chordChance_, chordComp_, chordStabChance_;
     Choice chordPush_, chordRestrike_, chordStabEvery_, chordReset_;
     // The chart's style browser: progressions to start from, and where a style goes next.
     juce::ComboBox styleBox_;

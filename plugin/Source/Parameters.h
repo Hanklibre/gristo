@@ -227,6 +227,7 @@ inline const juce::String patternMode = "patMode"; // Map or Circles
 inline const juce::String chordReset = "chReset";    // the progression's way back to the 1
 inline const juce::String arpTrigMute = "arpTrigMute"; // per arp: triggers pre (0) or post (1) mute/solo
 inline const juce::String chordStabMute = "chStabMute";
+inline const juce::String chordComp = "chComp"; // how much the chords improvise their rhythm (grace notes, answers)
 inline const juce::String voiceLock = "lock";        // per drum: keeps its groove (plays its ring)
 inline const juce::String chordProgBeats = "chProgBeats"; // per slot: its length in quarters, 0 = the chord length
 constexpr int kLegacyProgressionSlots = 8; // the first eight slots sit where they always did in the layout

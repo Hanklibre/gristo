@@ -2479,6 +2479,7 @@ void GristoView::resized()
         chordStrumDir_.box.setBounds(rx + 214, y + 132, 106, 24);
         placeSmallKnob(chordStrum_, rx + 6, y + 160);
         placeSmallKnob(chordChance_, rx + 66, y + 160);
+        placeSmallKnob(chordComp_, rx + 126, y + 160);
         // MIDI out
         if (chordVelocity_ != nullptr)
             chordVelocity_->setBounds(96, kModBottomY, 150, 22);
