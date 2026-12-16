@@ -704,6 +704,11 @@ SynthPatch applyTone(const SynthPatch& patch, const SynthParams& params)
             x.filter = FilterModel::Sem;
             x.filterMode = params.filterChoice - 3;
             break;
+        case 6: x.filter = FilterModel::Diode; break;
+        case 7: case 8:
+            x.filter = FilterModel::Korg35;
+            x.filterMode = params.filterChoice - 7;
+            break;
         default: break;
     }
     if (params.filterChoice > 0 && patch.filter == FilterModel::None && patch.cutoffHz == SynthPatch {}.cutoffHz)
@@ -1011,6 +1016,8 @@ void SynthVoice::start(const SynthPatch& patch, const SynthParams& macros, int i
         hp_.reset();
         ladder_.reset();
         ota_.reset();
+        diode_.reset();
+        korg35_.reset();
         sem_.reset();
         filterPrimed_ = false;
         std::fill(string_.begin(), string_.end(), 0.0f);
@@ -1420,6 +1427,12 @@ float SynthVoice::filter(float x)
         {
             const float y = sem_.tick(x * 0.5f * drive, g_, reso_, patch_.filterMode) * 2.0f / std::sqrt(drive);
             return 1.5f * dsp::fastTanh(y * (1.0f / 1.5f));
+        }
+        case FilterModel::Diode: return diode_.tick(x * 0.5f * drive, g_, reso_) * 2.0f / std::sqrt(drive);
+        case FilterModel::Korg35: // the diodes hold the peak in, softly; past them it is rounded off
+        {
+            const float y = korg35_.tick(x * 0.5f * drive, g_, reso_, patch_.filterMode == 1) * 2.0f / std::sqrt(drive);
+            return 1.6f * dsp::fastTanh(y * (1.0f / 1.6f));
         }
         case FilterModel::None: break;
     }

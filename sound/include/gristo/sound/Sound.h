@@ -108,7 +108,7 @@ struct SynthParams
     float bodyDecay = 0.4f; // 0..1, short and dry .. long and singing
     // The sound's own controls (what each does depends on its engine; 0.5 = as designed),
     // the filter model (0 as designed, 1 ladder, 2 OTA 4-pole, 3 SEM low-pass, 4 SEM
-    // band-pass, 5 SEM high-pass) and the FM algorithm (0 as designed, 1..8).
+    // band-pass, 5 SEM high-pass, 6 diode ladder, 7 Korg35 low-pass, 8 Korg35 high-pass) and the FM algorithm (0 as designed, 1..8).
     std::array<float, kSynthToneKnobs> tone { 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f };
     int filterChoice = 0;
     int fmAlgorithm = 0;

@@ -295,6 +295,127 @@ private:
     float ic1_ = 0.0f, ic2_ = 0.0f;
 };
 
+// The diode ladder (TB-303, the SH and EMS family): four capacitors joined by diode
+// pairs, so each stage loads its neighbours instead of passing its signal on
+// cleanly. Every diode pair conducts tanh of the voltage across it:
+//   y1' = wc (tanh(u - y1) - tanh(y1 - y2)),  u = x - k y4
+//   yi' = wc/2 (tanh(y(i-1) - yi) - tanh(yi - y(i+1))),  y5 = 0
+// Solved per sample as the zero-delay filters above (each diode pair's conductance
+// from the last sample, the linear system exactly, trapezoidal). The coupling makes
+// its slope gentler near the cutoff and the resonance rubbery; the bass thins as the
+// resonance rises (the DC gain is 0.2 / (1 + 0.2 k)), half of that given back here.
+// Linear analysis: it rings at sqrt(0.9) wc and self-oscillates from k = 46.12.
+class DiodeLadderFilter
+{
+public:
+    void reset() { y_.fill(0.0f), xLast_ = 0.0f, uLast_ = 0.0f, gIn_ = -1.0f; }
+    float tick(float x, float g, float resonance)
+    {
+        // The pole the resonance rings at sits at sqrt(0.9) of the stages' frequency:
+        // the stages run that much higher, so the peak lands on the cutoff.
+        if (g != gIn_)
+        {
+            gIn_ = g;
+            gStage_ = std::tan(std::min(std::atan(g) * kTune, 1.53f));
+        }
+        const float k = 46.12f * 1.02f * resonance;
+        const float c0 = tanhRatio(uLast_ - y_[0]), c1 = tanhRatio(y_[0] - y_[1]), c2 = tanhRatio(y_[1] - y_[2]),
+                    c3 = tanhRatio(y_[2] - y_[3]), c4 = tanhRatio(y_[3]);
+        // y' = A y + b x
+        const float A[4][4] = { { -c0 - c1, c1, 0.0f, -k * c0 },
+                                { 0.5f * c1, -0.5f * (c1 + c2), 0.5f * c2, 0.0f },
+                                { 0.0f, 0.5f * c2, -0.5f * (c2 + c3), 0.5f * c3 },
+                                { 0.0f, 0.0f, 0.5f * c3, -0.5f * (c3 + c4) } };
+        // Trapezoidal: (I - g A) y' = (I + g A) y + g b (x + x_last)
+        float m[4][5];
+        for (int r = 0; r < 4; ++r)
+        {
+            float rhs = y_[static_cast<size_t>(r)];
+            for (int c = 0; c < 4; ++c)
+            {
+                m[r][c] = (r == c ? 1.0f : 0.0f) - gStage_ * A[r][c];
+                rhs += gStage_ * A[r][c] * y_[static_cast<size_t>(c)];
+            }
+            m[r][4] = rhs + (r == 0 ? gStage_ * c0 * (x + xLast_) : 0.0f);
+        }
+        solve(m);
+        for (int i = 0; i < 4; ++i)
+            y_[static_cast<size_t>(i)] = std::abs(m[i][4]) < 1e-20f ? 0.0f : m[i][4];
+        xLast_ = x;
+        uLast_ = x - k * y_[3];
+        // Unity at no resonance, and half the bass lost to the resonance given back.
+        return y_[3] * 5.0f * std::sqrt(1.0f + 0.2f * k);
+    }
+
+private:
+    static constexpr float kTune = 1.0f / 0.9486833f;
+    // Gaussian elimination with partial pivoting on a 4 x 4 system (augmented).
+    static void solve(float (&m)[4][5])
+    {
+        for (int col = 0; col < 4; ++col)
+        {
+            int pivot = col;
+            for (int r = col + 1; r < 4; ++r)
+                if (std::abs(m[r][col]) > std::abs(m[pivot][col]))
+                    pivot = r;
+            if (pivot != col)
+                for (int c = 0; c < 5; ++c)
+                    std::swap(m[col][c], m[pivot][c]);
+            const float inv = 1.0f / m[col][col];
+            for (int r = col + 1; r < 4; ++r)
+            {
+                const float f = m[r][col] * inv;
+                for (int c = col; c < 5; ++c)
+                    m[r][c] -= f * m[col][c];
+            }
+        }
+        for (int r = 3; r >= 0; --r)
+        {
+            float v = m[r][4];
+            for (int c = r + 1; c < 4; ++c)
+                v -= m[r][c] * m[c][4];
+            m[r][4] = v / m[r][r];
+        }
+    }
+    std::array<float, 4> y_ {};
+    float xLast_ = 0.0f, uLast_ = 0.0f, gIn_ = -1.0f, gStage_ = 0.0f;
+};
+
+// The Korg35 (MS-10, early MS-20): a 2-pole Sallen-Key whose positive feedback runs
+// through diodes, so the resonance growls and screams but is held in by them:
+//   v = x + k tanh(y1 - y2),  y1' = wc (v - y1),  y2' = wc (y1 - y2)
+// low-pass y2, high-pass v - 2 y1 + y2 (s^2 over the same poles). Linear, it is
+// 1 / (s^2 + (2 - k) s + 1): Q = 1 / (2 - k), self-oscillating at k = 2, in tune.
+class Korg35Filter
+{
+public:
+    void reset() { y1_ = y2_ = xLast_ = 0.0f; }
+    float tick(float x, float g, float resonance, bool highPass)
+    {
+        const float k = 2.04f * resonance;
+        const float c = tanhRatio(1.4f * (y1_ - y2_)); // the feedback diodes
+        const float kc = k * c;
+        // y' = A y + b x, A = [[kc - 1, -kc], [1, -1]], b = [1, 0]
+        const float a11 = kc - 1.0f, a12 = -kc, a21 = 1.0f, a22 = -1.0f;
+        const float r1 = y1_ + g * (a11 * y1_ + a12 * y2_) + g * (x + xLast_);
+        const float r2 = y2_ + g * (a21 * y1_ + a22 * y2_);
+        const float m11 = 1.0f - g * a11, m12 = -g * a12, m21 = -g * a21, m22 = 1.0f - g * a22;
+        const float det = m11 * m22 - m12 * m21;
+        y1_ = (r1 * m22 - m12 * r2) / det;
+        y2_ = (m11 * r2 - m21 * r1) / det;
+        if (std::abs(y1_) < 1e-20f) y1_ = 0.0f;
+        if (std::abs(y2_) < 1e-20f) y2_ = 0.0f;
+        xLast_ = x;
+        if (!highPass)
+            return y2_;
+        const float v = x + kc * (y1_ - y2_);
+        return v - 2.0f * y1_ + y2_;
+    }
+
+private:
+    float y1_ = 0.0f, y2_ = 0.0f, xLast_ = 0.0f;
+};
+
 // ---------------------------------------------------------------------------------
 
 // An analog-style envelope: the attack charges towards 1.3 (as an RC towards a level

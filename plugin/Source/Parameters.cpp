@@ -509,7 +509,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         for (int k = 0; k < sound::kSynthToneKnobs; ++k)
             layout.add(percentParam(slotId(synthTone, synth, k), name + "Tone " + juce::String(k + 1), 0.5f));
         layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { laneId(synthFilter, synth), kVersion }, name + "Filter",
-            juce::StringArray { "As designed", "Ladder 24 dB", "OTA 24 dB", "SEM low-pass", "SEM band-pass", "SEM high-pass" }, 0));
+            juce::StringArray { "As designed", "Ladder 24 dB", "OTA 24 dB", "SEM low-pass", "SEM band-pass", "SEM high-pass",
+                                "Diode ladder", "K35 low-pass", "K35 high-pass" }, 0));
         layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { laneId(synthAlgo, synth), kVersion }, name + "FM Algorithm",
             juce::StringArray { "As designed", "1 Stack", "2 Two pairs", "3 Y", "4 Branch", "5 Fan", "6 Three into C", "7 Two into A", "8 Two carriers" }, 0));
     }
@@ -822,7 +823,7 @@ sound::SynthParams readSynthParams(const juce::AudioProcessorValueTreeState& s, 
     p.bodyDecay = load(s, laneId(synthBodyDecay, arp));
     for (int k = 0; k < sound::kSynthToneKnobs; ++k)
         p.tone[static_cast<size_t>(k)] = load(s, slotId(synthTone, arp, k));
-    p.filterChoice = juce::jlimit(0, 5, static_cast<int>(load(s, laneId(synthFilter, arp))));
+    p.filterChoice = juce::jlimit(0, 8, static_cast<int>(load(s, laneId(synthFilter, arp))));
     p.fmAlgorithm = juce::jlimit(0, 8, static_cast<int>(load(s, laneId(synthAlgo, arp))));
     return p;
 }

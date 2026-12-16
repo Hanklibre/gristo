@@ -13,13 +13,20 @@ class Chorus
 public:
     void prepare(float sampleRate, float lfoPhase);
     void reset();
-    void process(float in, float amount, float& outL, float& outR);
+    // mode 0: Gristo's smooth chorus (amount: how much). 1..3: the bucket-brigade
+    // ensemble of the classic polysynths, modes I, II and I+II: a BBD line read at two
+    // taps swept in opposite directions, one per side (the width comes from the sides
+    // differing), each tap's top rolled off as the chip's clock slows at long delays,
+    // and a whisper of the compander's hiss.
+    void process(float in, float amount, float& outL, float& outR, int mode = 0);
 
 private:
     float read(float delaySamples) const;
     std::vector<float> line_;
     size_t write_ = 0;
     float sampleRate_ = 48000.0f, phase_ = 0.0f, startPhase_ = 0.0f;
+    float bbdLp_[2][2] {}, hissLp_ = 0.0f;
+    dsp::Noise hiss_ { 0xBBDu };
 };
 
 // Slow random movement (-1..1): a new random target a few times a second at most,

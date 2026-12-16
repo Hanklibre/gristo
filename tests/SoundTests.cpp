@@ -3,6 +3,7 @@
 #include "gristo/sound/Sound.h"
 #include "../sound/src/Dsp.h"
 #include "../sound/src/Synth.h"
+#include "../sound/src/Fx.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1796,5 +1797,139 @@ TEST("synth: chord sounds speak at the note: no loud sub-octave or half-step par
         const double half = std::max(magnitude(out, 220.0), magnitude(out, 660.0));
         CHECK_MSG(half < harmonic * 0.25, synthSoundName(sound) << ": a partial at 0.5 or 1.5 of the note only "
                                                                 << 20.0 * std::log10(harmonic / std::max(half, 1e-12)) << " dB under its harmonics");
+    }
+}
+
+TEST("synth: the diode ladder and the Korg35 ring in tune at full resonance, stay bounded, and filter")
+{
+    struct Case { FilterModel model; int mode; };
+    for (const Case c : { Case { FilterModel::Diode, 0 }, Case { FilterModel::Korg35, 0 }, Case { FilterModel::Korg35, 1 } })
+    {
+        for (float cutoff : { 220.0f, 1000.0f, 4000.0f })
+        {
+            SynthPatch p = plainPatch();
+            p.osc1 = 0.0f;
+            p.hammer = 1.0f; // only a burst at the start
+            p.filter = c.model;
+            p.filterMode = c.mode;
+            p.cutoffHz = cutoff;
+            p.keyTrack = 0.0f;
+            p.resonance = 1.0f;
+            p.velocityToFilter = 0.0f;
+            SynthParams m;
+            m.resonance = 1.0f;
+            m.envAmount = 0.0f;
+            const auto x = runVoice(p, 60.0f, 2.0, m);
+            const double f = frequencyOf(x, 48000, 96000);
+            CHECK_MSG(std::abs(f / cutoff - 1.0) < 0.06, static_cast<int>(c.model) << "/" << c.mode << " rings at " << f << " Hz for " << cutoff);
+            const double early = rmsOf(x, 48000, 52800), late = rmsOf(x, 91200, 96000);
+            CHECK_MSG(early > 0.02 && late > early * 0.7 && late < early * 1.3, static_cast<int>(c.model) << " ring " << early << " -> " << late);
+        }
+        // A loud low saw driven in at full resonance: rounded off, not blown up.
+        SynthPatch p = plainPatch();
+        p.filter = c.model;
+        p.filterMode = c.mode;
+        p.cutoffHz = 800.0f;
+        p.resonance = 1.0f;
+        p.drive = 6.0f;
+        p.keyTrack = 0.0f;
+        const auto x = runVoice(p, 36.0f, 0.5);
+        float peak = 0.0f;
+        bool finite = true;
+        for (float v : x)
+        {
+            peak = std::max(peak, std::abs(v));
+            finite = finite && std::isfinite(v);
+        }
+        CHECK(finite);
+        CHECK_MSG(peak < 2.5f, static_cast<int>(c.model) << " peak " << peak);
+    }
+    // Without resonance, the low-passes pass a low note and take the top off a saw; the
+    // high-pass does the reverse.
+    auto level = [](FilterModel model, int mode, float note) {
+        SynthPatch p = plainPatch();
+        p.shape1 = -1.0f; // a sine
+        p.filter = model;
+        p.filterMode = mode;
+        p.cutoffHz = 1000.0f;
+        p.resonance = 0.0f;
+        p.keyTrack = 0.0f;
+        p.velocityToFilter = 0.0f;
+        SynthParams m;
+        m.resonance = 0.0f;
+        m.envAmount = 0.0f;
+        const auto x = runVoice(p, note, 0.6, m);
+        return rmsOf(x, 14400, 28800);
+    };
+    const float low = 36.0f, high = 108.0f; // 65 Hz and 4.2 kHz
+    CHECK(level(FilterModel::Diode, 0, high) < level(FilterModel::Diode, 0, low) * 0.1);
+    CHECK(level(FilterModel::Korg35, 0, high) < level(FilterModel::Korg35, 0, low) * 0.1);
+    CHECK(level(FilterModel::Korg35, 1, low) < level(FilterModel::Korg35, 1, high) * 0.1);
+}
+
+TEST("sound: the BBD ensemble's three modes: wide, bounded, the bass kept, I+II the fastest")
+{
+    for (int mode = 1; mode <= 3; ++mode)
+    {
+        Chorus c;
+        c.prepare(static_cast<float>(kRate), 0.0f);
+        // A low and a high sine together.
+        double side = 0.0, mid = 0.0, lowL = 0.0, lowR = 0.0;
+        float peak = 0.0f;
+        const int n = static_cast<int>(kRate * 4.0);
+        double lpL = 0.0, lpR = 0.0;
+        for (int i = 0; i < n; ++i)
+        {
+            const float t = static_cast<float>(i / kRate);
+            const float x = 0.4f * std::sin(2.0f * static_cast<float>(kPi) * 60.0f * t) + 0.2f * std::sin(2.0f * static_cast<float>(kPi) * 2000.0f * t);
+            float l = 0.0f, r = 0.0f;
+            c.process(x, 1.0f, l, r, mode);
+            peak = std::max({ peak, std::abs(l), std::abs(r) });
+            if (i > kRate)
+            {
+                side += (l - r) * (l - r);
+                mid += (l + r) * (l + r);
+                lpL += (l - lpL) * 0.002; // the lows of each side
+                lpR += (r - lpR) * 0.002;
+                lowL += lpL * lpL;
+                lowR += lpR * lpR;
+            }
+        }
+        CHECK(peak < 1.2f);
+        CHECK_MSG(side > mid * 0.002, "mode " << mode << " too narrow");
+        CHECK_MSG(lowR > lowL * 0.7 && lowL > lowR * 0.7, "mode " << mode << " lost the bass on one side");
+        // How fast the sides move: on a pure 100 Hz tone (the sweep moves its phase by
+        // less than half a cycle), the left-right correlation over 20 ms windows rises
+        // and falls with the LFO; count its turns.
+        Chorus d;
+        d.prepare(static_cast<float>(kRate), 0.0f);
+        std::vector<double> corr;
+        double lr = 0.0, ll = 0.0, rr = 0.0;
+        for (int i = 0; i < static_cast<int>(kRate * 4.0); ++i)
+        {
+            const float x = 0.3f * std::sin(2.0f * static_cast<float>(kPi) * 100.0f * static_cast<float>(i / kRate));
+            float l = 0.0f, r = 0.0f;
+            d.process(x, 1.0f, l, r, mode);
+            lr += l * r;
+            ll += l * l;
+            rr += r * r;
+            if (i % 960 == 959)
+            {
+                if (i > kRate)
+                    corr.push_back(lr / std::sqrt(ll * rr + 1e-12));
+                lr = ll = rr = 0.0;
+            }
+        }
+        double mean = 0.0;
+        for (double v : corr)
+            mean += v / static_cast<double>(corr.size());
+        int swings = 0;
+        for (size_t i = 1; i < corr.size(); ++i)
+            swings += (corr[i - 1] < mean) != (corr[i] < mean) ? 1 : 0;
+        // Over 3 s: I at about half a hertz turns a few times; I+II, near 10 Hz, dozens.
+        if (mode == 1)
+            CHECK_MSG(swings >= 2 && swings <= 8, "I swings " << swings);
+        if (mode == 3)
+            CHECK_MSG(swings > 30, "I+II swings " << swings);
     }
 }

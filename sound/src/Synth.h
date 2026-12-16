@@ -18,7 +18,7 @@ namespace gristo::sound {
 //   The rest are the special ones: drawbar organ, formant voices, a plucked string, a
 //   singing bowl, and Felucca's PHASE (phase distortion), TRIO and LOFI.
 enum class Osc { Analog, Fm4, Organ, Voice, String, Bowl, Phase, Trio, Lofi };
-enum class FilterModel { Ladder, Ota, Sem, None };
+enum class FilterModel { Ladder, Ota, Sem, None, Diode, Korg35 };
 
 struct Ade
 {
@@ -51,6 +51,7 @@ struct SynthPatch
     float vibratoHz = 0.0f, vibratoSemis = 0.0f;
     float level = 1.0f;
     float chorus = 0.0f;     // stereo ensemble amount (applied per synth by the engine)
+    int chorusMode = 0;      // 0 Gristo's smooth chorus; 1, 2, 3 the BBD ensemble's I, II, I+II
     float driftCents = 2.0f; // the oscillators' slow wandering, and how far voices differ
     bool mono = false;       // basses / leads: a new note reuses the sounding voice (no stacked tails)
     bool freePhase = false;  // oscillators start at random phases (pads, strings): no two notes alike
@@ -136,6 +137,8 @@ private:
     dsp::LadderFilter ladder_;
     dsp::OtaFilter ota_;
     dsp::SemFilter sem_;
+    dsp::DiodeLadderFilter diode_;
+    dsp::Korg35Filter korg35_;
     float g_ = 0.0f, gStep_ = 0.0f, reso_ = 0.0f, osc2Sweep_ = 1.0f, spreadJitter_ = 1.0f;
     bool filterPrimed_ = false;
     // FM4
@@ -178,6 +181,7 @@ public:
     // move them block by block); the rest applies at once.
     void setParams(const SynthParams& params);
     float chorus() const { return chorus_; }
+    int chorusMode() const { return patch_.chorusMode; }
     const SynthPatch& patch() const { return patch_; }
     void noteOn(int id, float pitch, float velocity);
     void noteOff(int id);

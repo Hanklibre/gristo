@@ -632,7 +632,7 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
                 continue;
             float yl = y, yr = y;
             if (amount > 0.0f)
-                m.chorus[s].process(y, amount, yl, yr); // keeps running so its line never holds stale audio
+                m.chorus[s].process(y, amount, yl, yr, m.synths[s].chorusMode()); // keeps running so its line never holds stale audio
             if (const auto& sp = m.synths[s].patch(); sp.tremolo > 0.0f)
             {
                 float& phase = m.tremoloPhase[s];

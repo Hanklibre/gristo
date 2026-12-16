@@ -182,6 +182,7 @@ void Chorus::reset()
     std::fill(line_.begin(), line_.end(), 0.0f);
     write_ = 0;
     phase_ = startPhase_;
+    bbdLp_[0][0] = bbdLp_[0][1] = bbdLp_[1][0] = bbdLp_[1][1] = hissLp_ = 0.0f;
 }
 
 float Chorus::read(float delaySamples) const
@@ -196,11 +197,45 @@ float Chorus::read(float delaySamples) const
     return line_[i0] * (1.0f - frac) + line_[i1] * frac;
 }
 
-void Chorus::process(float in, float amount, float& outL, float& outR)
+void Chorus::process(float in, float amount, float& outL, float& outR, int mode)
 {
     if (line_.empty())
     {
         outL = outR = in;
+        return;
+    }
+    if (mode >= 1 && mode <= 3)
+    {
+        // The ensemble's three modes: the LFO's rate and the delay it sweeps (ms).
+        //                        I       II      I+II
+        static const float hz[3] { 0.513f, 0.863f, 9.75f };
+        static const float lo[3] { 1.66f, 1.66f, 3.3f };
+        static const float hi[3] { 5.35f, 5.35f, 3.7f };
+        const int m = mode - 1;
+        line_[write_] = in;
+        phase_ += hz[m] / sampleRate_;
+        phase_ -= std::floor(phase_);
+        const float tri = 1.0f - 4.0f * std::abs(phase_ - 0.5f); // -1..1, a triangle as the chips' LFO
+        hissLp_ += (hiss_.next() - hissLp_) * 0.3f;
+        float wet[2];
+        for (int side = 0; side < 2; ++side)
+        {
+            const float ms = lo[m] + (hi[m] - lo[m]) * (0.5f + 0.5f * (side == 0 ? tri : -tri));
+            const float x = read(ms * 0.001f * sampleRate_);
+            // A 256-stage chip runs its clock at 256 / (2 x delay): at long delays the
+            // clock is slow and the anti-alias / reconstruction filters close in.
+            const float clock = 256.0f / (2.0f * ms * 0.001f);
+            const float c = 1.0f - std::exp(-6.2831853f * std::min(0.32f * clock, 0.45f * sampleRate_) / sampleRate_);
+            float* lp = bbdLp_[side];
+            lp[0] += (x - lp[0]) * c;
+            lp[1] += (lp[0] - lp[1]) * c;
+            wet[side] = lp[1] + 0.0004f * hissLp_;
+        }
+        if (++write_ >= line_.size())
+            write_ = 0;
+        const float dry = 1.0f - 0.3f * amount, w = 0.7f * amount;
+        outL = in * dry + wet[0] * w;
+        outR = in * dry + wet[1] * w;
         return;
     }
     line_[write_] = in;
