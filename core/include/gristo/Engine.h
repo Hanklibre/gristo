@@ -99,6 +99,9 @@ public:
     const DrumMap& map() const { return map_; }
 
     HitInfo describe(std::int64_t step, int voice, double bpm, bool withHumanize = true) const;
+    // Where a drum's step falls with its groove and feel but no humanizing or nudge (in
+    // beats): what a played-in hit's timing is measured against.
+    double feltBeats(int voice, std::int64_t step, double bpm) const;
     StepHits evaluateStep(std::int64_t step) const
     {
         // Only build the modulated copy when lanes are routed (it's a big struct).

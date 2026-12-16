@@ -129,6 +129,30 @@ StepHits PatternGenerator::evaluate(const PatternParams& p, std::int64_t absolut
             h.dropped = false;
         }
     }
+    // Played-in hits: as played (velocity, timing, rolls), over everything above. Like a
+    // hand-placed hit they still answer to the drum's Mute and Probability.
+    for (int v = 0; v < kNumVoices; ++v)
+    {
+        const int loopStep = voiceLoopStep(absoluteStep, p.length[static_cast<size_t>(v)], p.divide[static_cast<size_t>(v)]);
+        if (loopStep < 0)
+            continue;
+        const CircleStep played = decodeCircleStep(p.played[static_cast<size_t>(v)][static_cast<size_t>(loopStep)]);
+        if (!played.on || p.mute[static_cast<size_t>(v)])
+            continue;
+        VoiceHit& h = hits[static_cast<size_t>(v)];
+        const float probability = probabilityAt(p, v, absoluteStep);
+        const bool plays = probability >= 1.0f
+                           || rnd::unit(rnd::hash(p.seed, kProbabilityStream + static_cast<std::uint32_t>(v), absoluteStep)) < probability;
+        h.on = plays;
+        h.dropped = !plays;
+        h.velocity = static_cast<float>(played.velocity) / 127.0f;
+        h.level = std::max(h.level, h.velocity);
+        h.threshold = std::min(h.threshold, 0.4f);
+        h.accent = plays && h.velocity >= kAccentLevel;
+        const float loose = 1.0f - std::clamp(p.playedQuantize, 0.0f, 1.0f);
+        h.nudgeSteps = static_cast<float>(played.nudge) / (2.0f * kMaxNudge) * loose;
+        h.repeat = played.repeat > 1 ? played.repeat : 0;
+    }
     // Locked drums: their own ring, whatever the map does.
     if (std::any_of(p.locked.begin(), p.locked.end(), [](bool b) { return b; }))
     {

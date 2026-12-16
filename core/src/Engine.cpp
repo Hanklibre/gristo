@@ -676,6 +676,12 @@ float Engine::mapVelocity(int voice, float normalized) const
     return std::clamp(lo + (hi - lo) * std::clamp(normalized, 0.0f, 1.0f), kMinVelocity, 1.0f);
 }
 
+double Engine::feltBeats(int voice, std::int64_t step, double bpm) const
+{
+    const auto g = effectiveParams(step).groove;
+    return Groove::voicePosition(g, voice, step) + Groove::feelOffset(g, voice, step, bpm);
+}
+
 HitInfo Engine::describe(std::int64_t step, int voice, double bpm, bool withHumanize) const
 {
     const EngineParams ep = effectiveParams(step);

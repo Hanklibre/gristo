@@ -116,6 +116,12 @@ struct PatternParams
     // counted in the drum's own loop. They win over the map, Fill, Linear and the trig
     // condition; a hand-placed hit still answers to the drum's Probability and Mute.
     std::array<std::array<std::int8_t, kPatternSteps>, kNumVoices> edits {};
+    // Hits played in on pads (finger drumming), per drum and step of its own loop:
+    // CircleStep codes (velocity, nudge as played, repeats for a rolled note repeat).
+    // They play over the map and the hand edits, at their own velocity; Quantize pulls
+    // their timing onto the grid (1 = exactly on it, 0 = as played).
+    std::array<std::array<std::int32_t, kPatternSteps>, kNumVoices> played {};
+    float playedQuantize = 0.5f;
     bool linear = false;
     std::uint32_t seed = 0x67726973u;
 };

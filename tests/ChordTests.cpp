@@ -1144,3 +1144,41 @@ TEST("chords: Comp improvises: grace notes into the top, answers to the cue drum
     CHECK(paired(stabs));
     CHECK(ons(stabs) > ons(plainStabs));
 }
+
+TEST("drums: played-in hits keep their velocity and rolls; Quantize pulls them from as played onto the grid")
+{
+    EngineParams p = fourOnFloor();
+    p.pattern.fill = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+    p.groove.shuffle = 4.0f; // a swung grid: hits are measured from where the step sounds
+    CircleStep hit;
+    hit.on = true;
+    hit.velocity = 50;
+    hit.nudge = 6; // a quarter of a step late
+    p.pattern.played[Snare][5] = encodeCircleStep(hit);
+    hit.velocity = 120;
+    hit.nudge = 0;
+    hit.repeat = 3; // a rolled note repeat
+    p.pattern.played[HiHat1][2] = encodeCircleStep(hit);
+    Engine e;
+    for (const float quantize : { 0.0f, 0.5f, 1.0f })
+    {
+        p.pattern.playedQuantize = quantize;
+        e.setParams(p);
+        const HitInfo snare = e.describe(5, Snare, 120.0, false);
+        CHECK(snare.on);
+        const double late = (snare.timeBeats - e.feltBeats(Snare, 5, 120.0)) * kStepsPerBeat;
+        CHECK_MSG(std::abs(late - 0.25 * (1.0 - quantize)) < 1e-6, "quantize " << quantize << ": " << late << " steps late");
+        CHECK(snare.accent == false);
+        const HitInfo hat = e.describe(2, HiHat1, 120.0, false);
+        CHECK(hat.on && hat.accent && hat.rollCount == 3);
+        CHECK(!e.describe(4, Snare, 120.0, false).on && !e.describe(3, HiHat1, 120.0, false).on);
+    }
+    // Softer played hits are quieter: the velocity is the one played.
+    e.setParams(p);
+    CHECK(e.describe(5, Snare, 120.0, false).velocity < e.describe(2, HiHat1, 120.0, false).velocity);
+    // The same loop step a pattern later plays it again; a muted drum doesn't.
+    CHECK(e.describe(5 + kPatternSteps, Snare, 120.0, false).on);
+    p.pattern.mute[Snare] = true;
+    e.setParams(p);
+    CHECK(!e.describe(5, Snare, 120.0, false).on);
+}
