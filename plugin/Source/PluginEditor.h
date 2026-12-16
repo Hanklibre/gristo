@@ -123,7 +123,21 @@ private:
     Knob voiceDynamics_[gristo::kNumVoices];
     Knob voiceRatchet_[gristo::kNumVoices], voiceSwing_[gristo::kNumVoices];
     std::unique_ptr<NumberSelector> voiceLengths_[gristo::kNumVoices], voiceDivides_[gristo::kNumVoices];
-    juce::TextButton voiceTabs_[3]; // Pattern (what plays) / Play (how it is played and sent) / Sound (the selected drum)
+    juce::TextButton voiceTabs_[4]; // Pattern (what plays) / Feel (how it is played and sent) / Sound (the selected drum) / Pads
+    // Pads tab: finger drumming (see EditorPads.cpp)
+    std::array<DrumPad, gristo::kNumVoices> drumPads_;
+    std::array<std::unique_ptr<NoteSelector>, gristo::kNumVoices> padNotes_;
+    std::array<juce::TextButton, gristo::kNumVoices> padClear_;
+    Toggle padRecord_, padRepeat_;
+    Choice padRate_, padChannel_;
+    Knob padQuantize_;
+    juce::TextButton padClearAll_;
+    std::array<int, gristo::kNumVoices> padCounts_ {}; // played-in hits per drum, as last drawn
+    void setupPads();
+    void layoutPads();
+    void updatePads();
+    void paintPads(juce::Graphics& g);
+    std::vector<juce::Component*> padComponents();
     // Sound tab: one set of knobs, bound to the drum selected in the part strip.
     Knob drumSound_[10];
     Choice drumCondition_, drumEngine_, drumFilter_, drumBodyType_;

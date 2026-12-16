@@ -128,6 +128,25 @@ private:
     }
 };
 
+// An on-screen drum pad: hit nearer its top for a harder hit; it lights up with every
+// hit of its drum (from the pattern, a MIDI pad or a click).
+class DrumPad : public juce::Component
+{
+public:
+    std::function<void(float)> onPress; // velocity 0..1
+    std::function<void()> onRelease;
+    void setPadColour(juce::Colour c) { colour_ = c; }
+    void flash(float level); // from the editor's timer
+    void paint(juce::Graphics&) override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+
+private:
+    juce::Colour colour_ { juce::Colours::grey };
+    float glow_ = 0.0f;
+    bool down_ = false;
+};
+
 // Per-voice MIDI note: click for a menu (octaves, GM drum names), scroll to step.
 class NoteSelector : public juce::Component
 {

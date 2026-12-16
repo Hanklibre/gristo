@@ -54,6 +54,7 @@
       <FILE id="fed00" name="EditorArps.cpp" compile="1" resource="0" file="../plugin/Source/EditorArps.cpp"/>
       <FILE id="fed01" name="EditorChords.cpp" compile="1" resource="0" file="../plugin/Source/EditorChords.cpp"/>
       <FILE id="fed05" name="EditorVoice.cpp" compile="1" resource="0" file="../plugin/Source/EditorVoice.cpp"/>
+      <FILE id="fed06" name="EditorPads.cpp" compile="1" resource="0" file="../plugin/Source/EditorPads.cpp"/>
       <FILE id="fed02" name="EditorCircles.cpp" compile="1" resource="0" file="../plugin/Source/EditorCircles.cpp"/>
       <FILE id="fed03" name="EditorFxPages.cpp" compile="1" resource="0" file="../plugin/Source/EditorFxPages.cpp"/>
       <FILE id="fed04" name="EditorSound.cpp" compile="1" resource="0" file="../plugin/Source/EditorSound.cpp"/>

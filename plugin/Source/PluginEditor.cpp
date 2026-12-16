@@ -74,9 +74,9 @@ GristoView::GristoView(GristoProcessor& proc)
         setHelp(sampleButtons_[v], juce::String(gristo::voiceName(v)) + " sample",
                 "Load your own one-shot for this drum instead of the kit's sound. Kit Tune, Decay (below 50% = shorter) and level still apply.");
     }
-    for (int t = 0; t < 3; ++t)
+    for (int t = 0; t < 4; ++t)
     {
-        voiceTabs_[t].setButtonText(t == 0 ? "Pattern" : t == 1 ? "Feel" : "Sound");
+        voiceTabs_[t].setButtonText(t == 0 ? "Pattern" : t == 1 ? "Feel" : t == 2 ? "Sound" : "Pads");
         voiceTabs_[t].setClickingTogglesState(false);
         voiceTabs_[t].onClick = [this, t] { showVoiceTab(t); };
         addAndMakeVisible(voiceTabs_[t]);
@@ -84,6 +84,7 @@ GristoView::GristoView(GristoProcessor& proc)
     setHelp(voiceTabs_[0], "Pattern", "What each drum plays: how many notes, how likely, ratchets and its loop length.");
     setHelp(voiceTabs_[1], "Feel", "How each drum is played and sent: its share of the humanize, dynamics and swing, its velocity range, MIDI note and channel, your own sample.");
     setHelp(voiceTabs_[2], "Sound", "The sound of the drum selected on the left: tune, decay, tone, punch, noise, drive, pan and its resonant Body.");
+    setHelp(voiceTabs_[3], "Pads", "Finger drumming: play the drums from a pad controller or on screen, record what you play into the loop, note repeat.");
     {
         const char* const names[10] = { "Tune", "Decay", "Tone", "Punch", "Noise", "Drive", "Pan", "Body", "Body Tune", "Body Decay" };
         const char* const help[10] = {
@@ -320,6 +321,7 @@ GristoView::GristoView(GristoProcessor& proc)
     setupBeads();
     setupRings();
     setupMixer();
+    setupPads();
     setupVoicePage();
     partSelect_[0].setToggleState(true, juce::dontSendNotification);
     showPage(kPlayPage);
@@ -1214,6 +1216,8 @@ void GristoView::timerCallback()
     {
         float& a = activity_[static_cast<size_t>(part)];
         const float hit = processor_.displayActivity[static_cast<size_t>(part)].exchange(0.0f, std::memory_order_relaxed);
+        if (part < gristo::kNumVoices && page_ == 0 && voiceTab_ == 3)
+            drumPads_[static_cast<size_t>(part)].flash(hit);
         const float next = std::max(a * 0.8f, hit > 0.0f ? 0.4f + 0.6f * hit : 0.0f);
         if (std::abs(next - a) > 0.01f)
             repaint(84, partRowY(part) + 4, 10, 10);
@@ -1222,6 +1226,7 @@ void GristoView::timerCallback()
     updateModulationPanel();
     updateVoicePage();
     updateMixer();
+    updatePads();
     if (lfoView_.isVisible())
         lfoView_.repaint();
     for (int v = 0; v < gristo::kNumVoices; ++v)
@@ -1771,6 +1776,8 @@ std::vector<juce::Component*> GristoView::drumsPageComponents()
     }
     for (auto& tab : voiceTabs_)
         list.push_back(&tab);
+    for (auto* c : padComponents())
+        list.push_back(c);
     return list;
 }
 
@@ -1778,8 +1785,11 @@ void GristoView::showVoiceTab(int tab)
 {
     voiceTab_ = tab;
     const bool drums = page_ == 0;
-    for (int t = 0; t < 3; ++t)
+    for (int t = 0; t < 4; ++t)
         voiceTabs_[t].setColour(juce::TextButton::buttonColourId, t == tab ? colours::accent.withAlpha(0.55f) : colours::panel);
+    for (auto* c : padComponents())
+        c->setVisible(drums && tab == 3);
+    padQuantize_.label.setVisible(drums && tab == 3);
     for (auto& k : drumSound_)
     {
         k.slider.setVisible(drums && tab == 2);
@@ -2170,7 +2180,8 @@ void GristoView::paint(juce::Graphics& g)
             if (v == selectedPart_) // the drum picked in the strip
             {
                 g.setColour(voiceColours[v].withAlpha(0.08f));
-                g.fillRoundedRectangle(juce::Rectangle<int>(kVoiceX0 + v * kVoiceColW + 1, py + 20, kVoiceColW - 2, 366).toFloat(), 5.0f);
+                // On the Pads tab only down to its per-drum rows (the controls under them are for every drum).
+                g.fillRoundedRectangle(juce::Rectangle<int>(kVoiceX0 + v * kVoiceColW + 1, py + 20, kVoiceColW - 2, voiceTab_ == 3 ? 192 : 366).toFloat(), 5.0f);
             }
         }
         g.setFont(juce::FontOptions(11.5f));
@@ -2187,6 +2198,8 @@ void GristoView::paint(juce::Graphics& g)
             g.setFont(juce::FontOptions(11.5f));
             g.drawText("Pick another drum on the left. Right-click a knob to modulate it.", px + 326, py + 380, 470, 16, juce::Justification::centredLeft);
         }
+        if (voiceTab_ == 3)
+            paintPads(g);
         for (int r = 0; r < count; ++r)
         {
             const int y = voiceTab_ == 0 ? kVoiceRowY[r] : kPlayRowY[r];
@@ -2464,6 +2477,8 @@ void GristoView::resized()
     voiceTabs_[0].setBounds(px + 308 + 76, py + 5, 70, 18);
     voiceTabs_[1].setBounds(px + 308 + 150, py + 5, 56, 18);
     voiceTabs_[2].setBounds(px + 308 + 210, py + 5, 60, 18);
+    voiceTabs_[3].setBounds(px + 308 + 274, py + 5, 52, 18);
+    layoutPads();
     for (int i = 0; i < 10; ++i)
         placeKnob(drumSound_[i], { px + 322 + (i % 5) * 96, py + 78 + (i / 5) * 132, 90, 118 });
     drumBodyType_.label.setBounds(px + 456, py + 46, 36, 22);

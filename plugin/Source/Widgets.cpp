@@ -2880,3 +2880,44 @@ void TimelineView::paint(juce::Graphics& g)
         g.drawVerticalLine(juce::roundToInt(xOf(ppq_)), grid.getY(), grid.getBottom());
     }
 }
+
+void DrumPad::flash(float level)
+{
+    const float next = std::max(glow_ * 0.8f, level > 0.0f ? 0.4f + 0.6f * level : 0.0f);
+    if (std::abs(next - glow_) > 0.01f)
+        repaint();
+    glow_ = next < 0.02f ? 0.0f : next;
+}
+
+void DrumPad::paint(juce::Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat().reduced(2.0f);
+    g.setColour(colours::panel.brighter(down_ ? 0.25f : 0.08f));
+    g.fillRoundedRectangle(r, 7.0f);
+    if (glow_ > 0.0f)
+    {
+        g.setColour(colour_.withAlpha(0.15f + 0.6f * glow_));
+        g.fillRoundedRectangle(r, 7.0f);
+    }
+    g.setColour(colour_.withAlpha(0.9f));
+    g.drawRoundedRectangle(r, 7.0f, 1.5f);
+}
+
+void DrumPad::mouseDown(const juce::MouseEvent& e)
+{
+    down_ = true;
+    repaint();
+    // The top edge is the hardest hit, the bottom a ghost note.
+    const float height = static_cast<float>(std::max(1, getHeight()));
+    const float velocity = juce::jlimit(0.15f, 1.0f, 1.0f - 0.85f * static_cast<float>(e.getPosition().y) / height);
+    if (onPress)
+        onPress(velocity);
+}
+
+void DrumPad::mouseUp(const juce::MouseEvent&)
+{
+    down_ = false;
+    repaint();
+    if (onRelease)
+        onRelease();
+}

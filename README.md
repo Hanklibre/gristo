@@ -80,6 +80,26 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
   arps), the arps on channels 1, 2 and 4 (3 is the chords) with an Out Shift each, plus the built-in
   sounds, so it makes sound straight away.
 
+### Finger drumming: pads, recording, note repeat
+
+* **Pads tab** on the drums' Voices panel. Six pads to click or tap (nearer the top is
+  harder), and on a pad controller one note per drum, on the **Pads on** channel (10 by
+  default): C1 upwards, as most controllers and drum racks start, each drum's note
+  changeable. Those notes play the drums at once, in time to the sample, and go out as
+  MIDI like the pattern's hits. Other notes, and other channels, still feed the arps.
+* **Rec:** while the song plays, every hit is added to its drum's loop with its own
+  velocity and timing, measured against the groove (swing included). The pattern
+  doesn't play a step a second time right after you played it. A take is one Undo step.
+  **Played** shows how many hits each drum has, and clears them.
+* **Quantize:** how far those hits are pulled onto the grid when they play back, from
+  0 % (as played) to 100 % (on the step). What you played is kept, so you can change it
+  later.
+* **Repeat:** a held pad rolls at 1/8 to 1/32, straight or triplet, on the grid while the
+  song plays (from the press when stopped). Pressure (aftertouch) sets how hard.
+  Recorded, the faster rates become a roll on the step.
+* The pad setup (channel, notes, Rec, Repeat) stays with your rig, not in presets;
+  what you played travels with the song, its scenes and presets.
+
 ### The Vintage voice, Yield, and the 808's own metal
 
 * **Vintage**, a new sound for any part (first in the sound menu; the **Voice** button

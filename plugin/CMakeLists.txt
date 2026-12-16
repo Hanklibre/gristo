@@ -22,6 +22,7 @@ target_sources(Gristo PRIVATE
     Source/EditorArps.cpp
     Source/EditorChords.cpp
     Source/EditorVoice.cpp
+    Source/EditorPads.cpp
     Source/EditorCircles.cpp
     Source/EditorFxPages.cpp
     Source/EditorSound.cpp
