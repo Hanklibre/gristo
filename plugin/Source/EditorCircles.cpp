@@ -197,7 +197,7 @@ void GristoView::editRing(int voice, const std::function<void(std::array<gristo:
 void GristoView::ringFromMap(int voice)
 {
     // What the map plays for the drum over its own loop, with the map's levels as velocities.
-    gristo::EngineParams params = p::readEngineParams(processor_.state, processor_.modPoints, &processor_.stepEdits, &processor_.circleSteps);
+    gristo::EngineParams params = p::readEngineParams(processor_.state, processor_.modPoints, &processor_.stepEdits, &processor_.circleSteps, &processor_.playedSteps);
     params.pattern.mode = gristo::PatternMode::Map;
     params.pattern.locked.fill(false); // what the map itself plays
     params.pattern.probability.fill(1.0f);

@@ -32,6 +32,8 @@ GristoProcessor::GristoProcessor()
 {
     for (auto& e : circleSteps)
         e.store(0);
+    for (auto& e : playedSteps)
+        e.store(0);
     for (auto& e : stepEdits)
         e.store(0);
     p::registerParameterTargets(*this);
@@ -93,6 +95,12 @@ void GristoProcessor::refreshSettings()
         c.kitGain = value(p::kitGain);
         c.freeRun = value(p::freeRun) > 0.5f;
         c.freeTempo = value(p::freeTempo);
+        c.padRecord = value(p::padRecord) > 0.5f;
+        c.padRepeat = value(p::padRepeat) > 0.5f;
+        c.padRateSteps = p::kPadRateSteps[juce::jlimit(0, 5, static_cast<int>(value(p::padRate)))];
+        c.padChannel = static_cast<int>(value(p::padChannel));
+        for (int v = 0; v < gristo::kNumVoices; ++v)
+            c.padNotes[v] = static_cast<int>(value(p::voiceId(p::padNote, v)));
         c.soundModulated = false;
         c.lfoOnSound = false;
         for (const auto& lane : c.engine.modulation.lanes)
@@ -139,7 +147,7 @@ void GristoProcessor::refreshSettings()
 void GristoProcessor::readSettings()
 {
     auto& c = settings_;
-    c.engine = p::readEngineParams(state, modPoints, &stepEdits, &circleSteps);
+    c.engine = p::readEngineParams(state, modPoints, &stepEdits, &circleSteps, &playedSteps);
     for (int k = 0; k < gristo::kNumLfos; ++k) // a free LFO counts its seconds at the song's tempo
         c.engine.modulation.lanes[static_cast<size_t>(gristo::kLfoSourceBase + k)].lfo.bpm = lastBpm_;
     // A muted arp or chord part keeps playing inside (its pre-fader Beads send and Rings
@@ -312,10 +320,10 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const int numSamples = buffer.getNumSamples();
     buffer.clear();
     keyboardState.processNextMidiBuffer(midi, 0, numSamples, true); // on-screen keys join MIDI in
+    refreshSettings(); // first: what the MIDI in means (pads, chord keys) follows the settings now
     handleMidiInput(midi);
     midi.clear(); // MIDI in is consumed (it feeds the arps); the output is Gristo's own
 
-    refreshSettings();
     if (samplesChanged_.load(std::memory_order_relaxed))
     {
         // Picked up without waiting: if the message thread is busy swapping, next block.
@@ -342,6 +350,7 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     events_.clear();
     engine_.process(block, events_);
+    playPads(block, block.bpm / (60.0 * sampleRate_));
 
     const int* notes = settings_.notes;
     const int* channels = settings_.channels;
@@ -648,6 +657,30 @@ void GristoProcessor::handleMidiInput(const juce::MidiBuffer& midi)
                 pendingScene.store(m.getNoteNumber() - 36);
             continue;
         }
+        if (settings_.padChannel > 0 && m.getChannel() == settings_.padChannel)
+        {
+            // The pads: their notes play the drums (and may be recorded), not the arps.
+            if ((m.isNoteOn() || m.isNoteOff()) && padVoice(m.getNoteNumber()) >= 0)
+            {
+                if (padEventCount_ < static_cast<int>(padEvents_.size()))
+                    padEvents_[static_cast<size_t>(padEventCount_++)] = { meta.samplePosition, padVoice(m.getNoteNumber()),
+                                                                          m.isNoteOn() ? m.getFloatVelocity() : 0.0f };
+                continue;
+            }
+            // Pressure on a held pad sets how hard its note repeat hits, as on an MPC.
+            if (m.isAftertouch() && padVoice(m.getNoteNumber()) >= 0)
+            {
+                pads_[static_cast<size_t>(padVoice(m.getNoteNumber()))].velocity = juce::jmax(0.05f, m.getAfterTouchValue() / 127.0f);
+                continue;
+            }
+            if (m.isChannelPressure())
+            {
+                for (auto& pad : pads_)
+                    if (pad.held)
+                        pad.velocity = juce::jmax(0.05f, m.getChannelPressureValue() / 127.0f);
+                continue;
+            }
+        }
         if (chordKeys && (m.isNoteOn() || m.isNoteOff()) && chordKeyIndex(m.getNoteNumber()) != -1)
         {
             // These keys pick a chord; they are not notes for the arps.
@@ -683,6 +716,220 @@ void GristoProcessor::handleMidiInput(const juce::MidiBuffer& midi)
 juce::AudioProcessorEditor* GristoProcessor::createEditor()
 {
     return new GristoEditor(*this);
+}
+
+int GristoProcessor::playedStep(int voice, int step) const
+{
+    if (voice < 0 || voice >= gristo::kNumVoices)
+        return 0;
+    return playedSteps[static_cast<size_t>(voice * gristo::kPatternSteps + gristo::floorMod(step, gristo::kPatternSteps))].load();
+}
+
+void GristoProcessor::clearPlayed(int voice)
+{
+    for (int v = 0; v < gristo::kNumVoices; ++v)
+        if (voice < 0 || v == voice)
+            for (int k = 0; k < gristo::kPatternSteps; ++k)
+                playedSteps[static_cast<size_t>(v * gristo::kPatternSteps + k)].store(0);
+    paramGeneration_.fetch_add(1);
+}
+
+void GristoProcessor::pressPad(int voice, float velocity)
+{
+    if (voice >= 0 && voice < gristo::kNumVoices)
+        uiPadPress_[static_cast<size_t>(voice)].store(juce::jlimit(0.01f, 1.0f, velocity));
+}
+
+void GristoProcessor::releasePad(int voice)
+{
+    if (voice >= 0 && voice < gristo::kNumVoices)
+        uiPadRelease_[static_cast<size_t>(voice)].store(true);
+}
+
+int GristoProcessor::padVoice(int note) const
+{
+    for (int v = 0; v < gristo::kNumVoices; ++v)
+        if (settings_.padNotes[v] == note)
+            return v;
+    return -1;
+}
+
+void GristoProcessor::addLiveEvent(const gristo::OutputEvent& event)
+{
+    // In time order, after the engine's own events at the same sample; never grows the
+    // buffer on the audio thread (a hit that doesn't fit is dropped).
+    if (events_.size() >= events_.capacity())
+        return;
+    auto at = std::upper_bound(events_.begin(), events_.end(), event.sampleOffset,
+                               [](int offset, const gristo::OutputEvent& e) { return offset < e.sampleOffset; });
+    events_.insert(at, event);
+}
+
+void GristoProcessor::recordPadHit(int voice, double beats, float velocity, int repeat, double bpm)
+{
+    // Measured against where the drum's nearest tick sounds (its swing and feel), so a hit
+    // played exactly with the groove has no nudge of its own.
+    const auto& pattern = settings_.engine.pattern;
+    const auto v = static_cast<size_t>(voice);
+    const int divide = juce::jlimit(1, gristo::kMaxClockDivide, pattern.divide[v]);
+    const double played = beats * gristo::kStepsPerBeat;
+    auto step = static_cast<std::int64_t>(std::llround(played / divide)) * divide;
+    double nudge = played - engine_.feltBeats(voice, step, bpm) * gristo::kStepsPerBeat;
+    if (std::abs(nudge) > 0.5 * divide)
+    {
+        step += nudge > 0.0 ? divide : -divide;
+        nudge = played - engine_.feltBeats(voice, step, bpm) * gristo::kStepsPerBeat;
+    }
+    const int loopStep = gristo::voiceLoopStep(step, pattern.length[v], divide);
+    if (loopStep < 0)
+        return;
+    gristo::CircleStep hit;
+    hit.on = true;
+    hit.velocity = juce::jlimit(1, 127, juce::roundToInt(velocity * 127.0f));
+    hit.nudge = juce::jlimit(-gristo::kMaxNudge, gristo::kMaxNudge, static_cast<int>(std::lround(nudge * 2 * gristo::kMaxNudge)));
+    hit.repeat = juce::jlimit(1, gristo::kMaxRepeat, repeat);
+    playedSteps[v * gristo::kPatternSteps + static_cast<size_t>(loopStep)].store(gristo::encodeCircleStep(hit));
+    // The engine would play this step again on its way past: it was just heard live.
+    pads_[v].suppressFrom = beats - 1.0e-9;
+    pads_[v].suppressUntil = (static_cast<double>(step) + 0.75 * divide) / gristo::kStepsPerBeat;
+    paramGeneration_.fetch_add(1);
+}
+
+void GristoProcessor::playPads(const gristo::BlockInfo& block, double beatsPerSample)
+{
+    const auto& c = settings_;
+    const int n = block.numSamples;
+    const bool playing = block.playing && beatsPerSample > 0.0;
+    const bool recording = playing && c.padRecord;
+    recordingTake_.store(recording);
+    // A jump (a loop, a locate) or a stop: no engine hit is left to skip.
+    if (!playing || std::abs(block.ppqStart - lastPpqEnd_) > 1.0e-6)
+        for (auto& pad : pads_)
+            pad.suppressUntil = -1.0;
+    const double start = playing ? block.ppqStart : padClock_;
+    const double end = start + n * beatsPerSample;
+    lastPpqEnd_ = playing ? end : -1.0;
+    padClock_ = playing ? 0.0 : end;
+    auto beatsAt = [&](int offset) { return start + offset * beatsPerSample; };
+
+    // The engine's own hit of a step that was just played in is skipped.
+    {
+        auto keep = events_.begin();
+        for (auto& ev : events_)
+        {
+            if (ev.noteOn && ev.voice < gristo::kNumVoices)
+            {
+                auto& pad = pads_[static_cast<size_t>(ev.voice)];
+                const double at = beatsAt(ev.sampleOffset);
+                if (pad.suppressUntil >= 0.0 && at >= pad.suppressFrom && at <= pad.suppressUntil)
+                {
+                    pad.suppressUntil = -1.0;
+                    continue;
+                }
+            }
+            *keep++ = ev;
+        }
+        events_.erase(keep, events_.end());
+    }
+    for (auto& pad : pads_)
+        if (pad.suppressUntil >= 0.0 && end > pad.suppressUntil)
+            pad.suppressUntil = -1.0;
+
+    // The on-screen pads join at the block's start.
+    for (int v = 0; v < gristo::kNumVoices; ++v)
+    {
+        if (const float velocity = uiPadPress_[static_cast<size_t>(v)].exchange(0.0f); velocity > 0.0f && padEventCount_ < static_cast<int>(padEvents_.size()))
+            padEvents_[static_cast<size_t>(padEventCount_++)] = { 0, v, velocity };
+        if (uiPadRelease_[static_cast<size_t>(v)].exchange(false) && padEventCount_ < static_cast<int>(padEvents_.size()))
+            padEvents_[static_cast<size_t>(padEventCount_++)] = { 0, v, 0.0f };
+    }
+
+    // Live hits: heard at once (and sent as MIDI), with a short note.
+    const int gate = juce::jmax(1, static_cast<int>(c.engine.noteLengthBeats / juce::jmax(beatsPerSample, 1.0e-9)));
+    for (int v = 0; v < gristo::kNumVoices; ++v)
+    {
+        auto& pad = pads_[static_cast<size_t>(v)];
+        if (pad.offIn >= 0 && pad.offIn < n)
+        {
+            addLiveEvent({ pad.offIn, v, 0.0f, false, -1 });
+            pad.offIn = -1;
+        }
+        else if (pad.offIn >= 0)
+            pad.offIn -= n;
+    }
+    auto hit = [&](int voice, int offset, float velocity) {
+        if (c.engine.partMute[static_cast<size_t>(voice)])
+            return;
+        auto& pad = pads_[static_cast<size_t>(voice)];
+        if (pad.offIn >= 0) // the last one's note ends as the next begins
+            addLiveEvent({ offset, voice, 0.0f, false, -1 });
+        addLiveEvent({ offset, voice, velocity, true, -1 });
+        pad.offIn = offset + gate;
+        if (pad.offIn < n)
+        {
+            addLiveEvent({ pad.offIn, voice, 0.0f, false, -1 });
+            pad.offIn = -1;
+        }
+        else
+            pad.offIn -= n;
+    };
+    const double rate = c.padRateSteps / gristo::kStepsPerBeat; // beats between repeats
+    for (int i = 0; i < padEventCount_; ++i)
+    {
+        const auto& e = padEvents_[static_cast<size_t>(i)];
+        auto& pad = pads_[static_cast<size_t>(e.voice)];
+        const int offset = juce::jlimit(0, juce::jmax(0, n - 1), e.offset);
+        if (e.velocity <= 0.0f)
+        {
+            if (pad.held)
+                pad.releasedAt = beatsAt(offset);
+            pad.held = false;
+            continue;
+        }
+        pad.held = true;
+        pad.velocity = e.velocity;
+        pad.rolledStep = -1;
+        hit(e.voice, offset, e.velocity);
+        const double at = beatsAt(offset);
+        if (recording)
+            recordPadHit(e.voice, at, e.velocity, 1, block.bpm);
+        // Note repeat: on the grid while the song plays (a press just before a grid line
+        // doesn't flam with it), from the press while stopped.
+        double next = playing ? std::ceil(at / rate - 1.0e-9) * rate : at + rate;
+        if (playing && next - at < 0.3 * rate)
+            next += rate;
+        pad.nextRepeat = next;
+    }
+    padEventCount_ = 0;
+
+    const bool rolls = c.padRateSteps < 1.0; // faster than 16ths: recorded as a roll on the step
+    for (int v = 0; v < gristo::kNumVoices; ++v)
+    {
+        auto& pad = pads_[static_cast<size_t>(v)];
+        const double until = pad.held ? end : pad.releasedAt;
+        pad.releasedAt = -1.0;
+        if (!c.padRepeat || until < start)
+            continue;
+        if (pad.nextRepeat < start || pad.nextRepeat > end + 4.0 * rate) // repeat just switched on, or the song jumped
+            pad.nextRepeat = playing ? std::ceil(start / rate - 1.0e-9) * rate : start;
+        while (pad.nextRepeat < until - 1.0e-9)
+        {
+            const int offset = juce::jlimit(0, juce::jmax(0, n - 1), static_cast<int>((pad.nextRepeat - start) / beatsPerSample));
+            hit(v, offset, pad.velocity);
+            if (recording)
+            {
+                if (!rolls)
+                    recordPadHit(v, pad.nextRepeat, pad.velocity, 1, block.bpm);
+                else if (const auto step = static_cast<std::int64_t>(std::floor(pad.nextRepeat * gristo::kStepsPerBeat + 1.0e-6)); step != pad.rolledStep)
+                {
+                    pad.rolledStep = step;
+                    recordPadHit(v, static_cast<double>(step) / gristo::kStepsPerBeat, pad.velocity,
+                                 static_cast<int>(std::lround(1.0 / c.padRateSteps)), block.bpm);
+                }
+            }
+            pad.nextRepeat += rate;
+        }
+    }
 }
 
 int GristoProcessor::stepEdit(int voice, int step) const
@@ -742,6 +989,10 @@ void GristoProcessor::writeLanes(juce::ValueTree& lanes) const
     for (const auto& c : circleSteps)
         circles.add(juce::String(c.load()));
     lanes.setProperty("circles", circles.joinIntoString(","), nullptr);
+    juce::StringArray played; // hits played in on the pads
+    for (const auto& c : playedSteps)
+        played.add(juce::String(c.load()));
+    lanes.setProperty("played", played.joinIntoString(","), nullptr);
 }
 
 void GristoProcessor::readLanes(const juce::ValueTree& lanes)
@@ -763,6 +1014,10 @@ void GristoProcessor::readLanes(const juce::ValueTree& lanes)
     circles.addTokens(lanes.getProperty("circles").toString(), ",", {});
     for (int i = 0; i < static_cast<int>(circleSteps.size()); ++i)
         circleSteps[static_cast<size_t>(i)].store(i < circles.size() ? gristo::encodeCircleStep(gristo::decodeCircleStep(circles[i].getIntValue())) : 0);
+    juce::StringArray played; // missing in older states: nothing played in
+    played.addTokens(lanes.getProperty("played").toString(), ",", {});
+    for (int i = 0; i < static_cast<int>(playedSteps.size()); ++i)
+        playedSteps[static_cast<size_t>(i)].store(i < played.size() ? gristo::encodeCircleStep(gristo::decodeCircleStep(played[i].getIntValue())) : 0);
     paramGeneration_.fetch_add(1);
 }
 
@@ -828,7 +1083,7 @@ std::vector<GristoProcessor::NoteSpan> GristoProcessor::renderSpans(double start
 {
     constexpr int kBlock = 512;
     constexpr double kRate = 48000.0;
-    gristo::EngineParams params = p::readEngineParams(state, modPoints, &stepEdits, &circleSteps);
+    gristo::EngineParams params = p::readEngineParams(state, modPoints, &stepEdits, &circleSteps, &playedSteps);
     params.partMute.fill(false);
     gristo::Engine engine;
     engine.setParams(params);
@@ -877,7 +1132,7 @@ juce::MidiFile GristoProcessor::exportMidi(int bars, int part) const
     constexpr double kRate = 48000.0;
     auto value = [this](const juce::String& id) { return state.getRawParameterValue(id)->load(); };
 
-    gristo::EngineParams params = p::readEngineParams(state, modPoints, &stepEdits, &circleSteps);
+    gristo::EngineParams params = p::readEngineParams(state, modPoints, &stepEdits, &circleSteps, &playedSteps);
     const auto wasMuted = params.partMute;
     params.partMute.fill(false); // the engine plays everything; muted parts are left out below
     gristo::Engine engine;
@@ -1340,7 +1595,8 @@ void GristoProcessor::timerCallback()
     if (++historyTick_ >= 25)
     {
         historyTick_ = 0;
-        if (!juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown())
+        // A take being recorded becomes one step once it ends.
+        if (!juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown() && !recordingTake_.load())
         {
             auto now = presets.captureSnapshot();
             if (now != lastSnapshot_)
@@ -1608,7 +1864,9 @@ void GristoProcessor::readScenes(const juce::ValueTree& parent)
         if (i >= 0 && i < kNumScenes && snapshot.values.size() == expected
             && (snapshot.lanePoints.size() == static_cast<size_t>(gristo::kNumModLanes * gristo::kMaxModPoints)
                 || snapshot.lanePoints.size() == static_cast<size_t>(gristo::kNumModLanes * gristo::kMaxModPoints) + stepEdits.size()
-                || snapshot.lanePoints.size() == static_cast<size_t>(gristo::kNumModLanes * gristo::kMaxModPoints) + stepEdits.size() + circleSteps.size()))
+                || snapshot.lanePoints.size() == static_cast<size_t>(gristo::kNumModLanes * gristo::kMaxModPoints) + stepEdits.size() + circleSteps.size()
+                || snapshot.lanePoints.size()
+                       == static_cast<size_t>(gristo::kNumModLanes * gristo::kMaxModPoints) + stepEdits.size() + circleSteps.size() + playedSteps.size()))
             scenes_[static_cast<size_t>(i)] = std::move(snapshot);
     }
 }
@@ -1888,7 +2146,7 @@ void GristoProcessor::catchHarmony()
         setValue(p::chordFrozen, 0.0f);
         return;
     }
-    const auto chords = p::readEngineParams(state, modPoints, &stepEdits, &circleSteps).chords;
+    const auto chords = p::readEngineParams(state, modPoints, &stepEdits, &circleSteps, &playedSteps).chords;
     const auto step = static_cast<std::int64_t>(std::floor(heardPpq() * gristo::kStepsPerBeat)); // catch what you hear
     auto phrase = gristo::Chords::phraseAt(chords, step);
     // Early in a phrase, what you just heard and liked is the one before.

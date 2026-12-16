@@ -220,6 +220,13 @@ inline const juce::String yieldSynth = "yldSyn"; // + synth index
 inline const juce::String yieldRings = "yldRings";
 inline const juce::String yieldDepth = "yldDepth";
 inline const juce::String yieldSpeed = "yldSpeed";
+// Pads: finger drumming from MIDI pads (or the on-screen ones) into the drums
+inline const juce::String padRecord = "padRec";     // overdubs what is played while the song runs
+inline const juce::String padRepeat = "padRpt";     // note repeat: a held pad rolls at padRate
+inline const juce::String padRate = "padRate";
+inline const juce::String padQuantize = "padQuant"; // played hits: 0 as played .. 1 on the grid
+inline const juce::String padChannel = "padChan";   // 0 off, else the MIDI channel the pads send on
+inline const juce::String padNote = "padNote";      // + drum: the note that plays it
 
 // Rhythm: a clock divider per drum; Every and Chance for chord stabs; Push and
 // Re-strike for held chords.
@@ -296,6 +303,10 @@ using ModPointStore = std::array<std::atomic<float>, kNumModLanes * kMaxModPoint
 using StepEditStore = std::array<std::atomic<int>, kNumVoices * kPatternSteps>;
 // Circles mode: each drum's ring of steps (encodeCircleStep), voice * kPatternSteps + step.
 using CircleStore = std::array<std::atomic<int>, kNumVoices * kPatternSteps>;
+// Hits played in on pads, as CircleStep codes (see PatternParams::played), the same shape.
+using PlayedStore = CircleStore;
+// Note repeat rates, in steps (16ths) between hits.
+inline constexpr double kPadRateSteps[] = { 2.0, 4.0 / 3.0, 1.0, 2.0 / 3.0, 0.5, 1.0 / 3.0 };
 inline std::atomic<float>& lanePoint(ModPointStore& store, int lane, int index) { return store[static_cast<size_t>(lane * kMaxModPoints + index)]; }
 inline const std::atomic<float>& lanePoint(const ModPointStore& store, int lane, int index) { return store[static_cast<size_t>(lane * kMaxModPoints + index)]; }
 inline int barsForChoice(int choice) { return choice <= 0 ? 1 : choice == 1 ? 2 : 4; }
@@ -334,7 +345,7 @@ void setActiveOffsets(const ParamOffsets* offsets);
 // Reads the current parameter values into engine parameters. Lock-free (atomic
 // loads only), so it is safe on both the audio and the message thread.
 EngineParams readEngineParams(const juce::AudioProcessorValueTreeState& state, const ModPointStore& lanes, const StepEditStore* edits = nullptr,
-                              const CircleStore* circles = nullptr);
+                              const CircleStore* circles = nullptr, const CircleStore* played = nullptr);
 
 // Built-in sound settings (also lock-free).
 sound::KitParams readKitParams(const juce::AudioProcessorValueTreeState& state);

@@ -663,10 +663,26 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     layout.add(percentParam(yieldRings, "Rings Yield", 0.0f));
     layout.add(floatParam(yieldDepth, "Yield Depth", { 0.0f, 24.0f, 0.1f }, 12.0f, "dB", 1));
     layout.add(percentParam(yieldSpeed, "Yield Speed", 0.5f));
+    // Pads, last
+    layout.add(boolParam(padRecord, "Pad Record", false));
+    layout.add(boolParam(padRepeat, "Note Repeat", false));
+    layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { padRate, kVersion }, "Note Repeat Rate",
+                                                            juce::StringArray { "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T" }, 2));
+    layout.add(percentParam(padQuantize, "Pad Quantize", 0.5f));
+    {
+        juce::StringArray channels { "Off" };
+        for (int c = 1; c <= 16; ++c)
+            channels.add("Ch " + juce::String(c));
+        layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { padChannel, kVersion }, "Pad Channel", channels, 10));
+    }
+    for (int v = 0; v < kNumVoices; ++v) // C1 upwards: where most pad controllers and drum racks start
+        layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID { voiceId(padNote, v), kVersion },
+                                                             juce::String(voiceName(v)) + " Pad Note", 0, 127, 36 + v));
     return layout;
 }
 
-EngineParams readEngineParams(const juce::AudioProcessorValueTreeState& s, const ModPointStore& lanes, const StepEditStore* edits, const CircleStore* circles)
+EngineParams readEngineParams(const juce::AudioProcessorValueTreeState& s, const ModPointStore& lanes, const StepEditStore* edits, const CircleStore* circles,
+                              const CircleStore* played)
 {
     EngineParams p;
     p.pattern.mapX = load(s, mapX);
@@ -851,6 +867,11 @@ EngineParams readEngineParams(const juce::AudioProcessorValueTreeState& s, const
         for (int v = 0; v < kNumVoices; ++v)
             for (int k = 0; k < kPatternSteps; ++k)
                 p.pattern.circles[static_cast<size_t>(v)][static_cast<size_t>(k)] = (*circles)[static_cast<size_t>(v * kPatternSteps + k)].load(std::memory_order_relaxed);
+    if (played != nullptr)
+        for (int v = 0; v < kNumVoices; ++v)
+            for (int k = 0; k < kPatternSteps; ++k)
+                p.pattern.played[static_cast<size_t>(v)][static_cast<size_t>(k)] = (*played)[static_cast<size_t>(v * kPatternSteps + k)].load(std::memory_order_relaxed);
+    p.pattern.playedQuantize = load(s, padQuantize);
     MacroParams macros;
     macros.busy = load(s, busy);
     macros.loose = load(s, loose);

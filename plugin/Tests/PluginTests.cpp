@@ -1403,3 +1403,169 @@ TEST("plugin: Space's knobs reach the mixer, its cuts reach the display, and it 
         deepest = std::min(deepest, cut.load());
     CHECK(deepest < -0.5f);
 }
+
+namespace {
+struct HeardNote
+{
+    juce::int64 at;
+    int channel, note;
+};
+// Plays blocks of 256 from `from` (in samples), feeding MIDI in at absolute sample
+// times, and returns the note-ons that come out.
+std::vector<HeardNote> playWithInput(GristoProcessor& proc, juce::int64 from, int blocks, const std::vector<std::pair<juce::int64, juce::MidiMessage>>& input,
+                                     float* peak = nullptr)
+{
+    std::vector<HeardNote> heard;
+    juce::AudioBuffer<float> buffer(2, 256);
+    for (int b = 0; b < blocks; ++b)
+    {
+        const juce::int64 start = from + static_cast<juce::int64>(b) * 256;
+        juce::MidiBuffer midi;
+        for (const auto& [at, m] : input)
+            if (at >= start && at < start + 256)
+                midi.addEvent(m, static_cast<int>(at - start));
+        proc.processBlock(buffer, midi);
+        if (peak != nullptr)
+            *peak = std::max(*peak, buffer.getMagnitude(0, 256));
+        for (const auto meta : midi)
+            if (meta.getMessage().isNoteOn())
+                heard.push_back({ start + meta.samplePosition, meta.getMessage().getChannel(), meta.getMessage().getNoteNumber() });
+    }
+    return heard;
+}
+
+int countNote(const std::vector<HeardNote>& heard, int note, juce::int64 from = 0, juce::int64 to = std::numeric_limits<juce::int64>::max())
+{
+    return static_cast<int>(std::count_if(heard.begin(), heard.end(), [&](const HeardNote& h) { return h.note == note && h.at >= from && h.at < to; }));
+}
+
+// A processor where the map plays nothing, so every drum hit heard is a pad's.
+std::unique_ptr<GristoProcessor> quietKit(bool running)
+{
+    auto proc = makeProcessor();
+    setParam(*proc, p::freeRun, running ? 1.0f : 0.0f);
+    setParam(*proc, p::freeTempo, 120.0f);
+    for (int v = 0; v < gristo::kNumVoices; ++v)
+        setParam(*proc, p::voiceId(p::fill, v), 0.0f);
+    setParam(*proc, p::humanize, 0.0f);
+    return proc;
+}
+} // namespace
+
+TEST("plugin: pads play the drums from MIDI at once, on their channel only, and leave the arps alone")
+{
+    auto proc = quietKit(false);
+    const int snareOut = static_cast<int>(getParam(*proc, p::voiceId(p::note, 1)));
+    const int pad = static_cast<int>(getParam(*proc, p::voiceId(p::padNote, 1)));
+    CHECK(pad == 37);
+    float peak = 0.0f;
+    auto heard = playWithInput(*proc, 0, 40, { { 1000, juce::MidiMessage::noteOn(10, pad, 0.8f) }, { 2000, juce::MidiMessage::noteOff(10, pad) } }, &peak);
+    CHECK(countNote(heard, snareOut) == 1);
+    CHECK(!heard.empty() && heard.front().at == 1000); // sample-accurate, stopped or not
+    CHECK(peak > 0.01f);
+    CHECK(proc->displayArpInputCount[0].load() == 0);
+    // The same note on another channel is a note for the arps, not a drum.
+    heard = playWithInput(*proc, 40 * 256, 8, { { 40 * 256 + 10, juce::MidiMessage::noteOn(1, pad, 0.8f) } });
+    CHECK(countNote(heard, snareOut) == 0);
+    CHECK(proc->displayArpInputCount[0].load() == 1);
+    // Pads off: the note goes to the arps too.
+    setParam(*proc, p::padChannel, 0.0f);
+    heard = playWithInput(*proc, 48 * 256, 8, { { 48 * 256 + 10, juce::MidiMessage::noteOn(10, pad, 0.8f) } });
+    CHECK(countNote(heard, snareOut) == 0);
+}
+
+TEST("plugin: Pad Record overdubs what is played, once, and plays it back as played or on the grid")
+{
+    auto proc = quietKit(true);
+    setParam(*proc, p::padRecord, 1.0f);
+    setParam(*proc, p::padQuantize, 0.0f);
+    proc->pump(30);
+    const int snareOut = static_cast<int>(getParam(*proc, p::voiceId(p::note, 1)));
+    // 120 bpm at 48 kHz: a 16th is 6000 samples, the 32-step pattern 192000.
+    constexpr juce::int64 kStep = 6000, kPattern = 32 * kStep;
+    const juce::int64 hitAt = 4 * kStep + kStep / 4 + 37; // a quarter of a step behind step 4
+    auto heard = playWithInput(*proc, 0, 1000, { { hitAt, juce::MidiMessage::noteOn(10, 37, 0.5f) }, { hitAt + 900, juce::MidiMessage::noteOff(10, 37) } });
+    // Heard once while played (the engine doesn't play the step again on its way past)...
+    CHECK(countNote(heard, snareOut, 0, kPattern) == 1);
+    const auto played = gristo::decodeCircleStep(proc->playedStep(1, 4));
+    CHECK(played.on && std::abs(played.velocity - 64) <= 1);
+    CHECK_MSG(played.nudge >= 5 && played.nudge <= 7, "nudge " << played.nudge);
+    for (int k = 0; k < gristo::kPatternSteps; ++k)
+        CHECK(k == 4 || !gristo::decodeCircleStep(proc->playedStep(1, k)).on);
+    // ...and every pass after, where it was played.
+    juce::int64 again = -1;
+    for (const auto& h : heard)
+        if (h.note == snareOut && h.at >= kPattern)
+            again = h.at;
+    CHECK_MSG(std::abs(again - (hitAt + kPattern)) < 60, "second pass at " << again - kPattern << " vs " << hitAt);
+    // Quantize 100 %: on the step.
+    setParam(*proc, p::padQuantize, 1.0f);
+    setParam(*proc, p::padRecord, 0.0f);
+    heard = playWithInput(*proc, 1000 * 256, 800, {});
+    again = -1;
+    for (const auto& h : heard)
+        if (h.note == snareOut && again < 0)
+            again = h.at % kPattern;
+    CHECK_MSG(std::abs(again - 4 * kStep) < 60, "quantized at " << again);
+    // The take is one undo step; undo takes it back.
+    proc->pump(30);
+    CHECK(proc->canUndo());
+    proc->undo();
+    CHECK(!gristo::decodeCircleStep(proc->playedStep(1, 4)).on);
+    proc->redo();
+    CHECK(gristo::decodeCircleStep(proc->playedStep(1, 4)).on);
+    // Saved and opened again: still there. Cleared: gone.
+    juce::MemoryBlock state;
+    proc->getStateInformation(state);
+    auto other = makeProcessor();
+    other->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    CHECK(other->playedStep(1, 4) == proc->playedStep(1, 4));
+    proc->clearPlayed(-1);
+    CHECK(proc->playedStep(1, 4) == 0);
+}
+
+TEST("plugin: note repeat rolls a held pad on the grid, records each hit, and fast rates as rolls")
+{
+    auto proc = quietKit(true);
+    setParam(*proc, p::padRepeat, 1.0f);
+    setParam(*proc, p::padRate, 2.0f); // 1/16
+    setParam(*proc, p::padRecord, 1.0f);
+    const int hatOut = static_cast<int>(getParam(*proc, p::voiceId(p::note, 2)));
+    constexpr juce::int64 kStep = 6000;
+    // Held from step 8 for two beats (8 steps): the press, then a hit on each 16th after it.
+    auto heard = playWithInput(*proc, 0, 420, { { 8 * kStep, juce::MidiMessage::noteOn(10, 38, 0.9f) }, { 16 * kStep, juce::MidiMessage::noteOff(10, 38) } });
+    CHECK_MSG(countNote(heard, hatOut, 0, 17 * kStep) == 8, countNote(heard, hatOut, 0, 17 * kStep) << " hat hits");
+    for (int k = 8; k < 16; ++k)
+        CHECK_MSG(gristo::decodeCircleStep(proc->playedStep(2, k)).on, "step " << k);
+    CHECK(!gristo::decodeCircleStep(proc->playedStep(2, 16)).on);
+    // 1/32: two hits a step, recorded as a roll of two.
+    proc->clearPlayed(-1);
+    setParam(*proc, p::padRate, 4.0f);
+    constexpr juce::int64 from = 420 * 256;
+    heard = playWithInput(*proc, from, 100, { { from + 100, juce::MidiMessage::noteOn(10, 38, 0.9f) },
+                                              { from + 100 + 3 * kStep, juce::MidiMessage::noteOff(10, 38) } });
+    CHECK(countNote(heard, hatOut, from, from + 3 * kStep + 200) >= 6);
+    int rolls = 0;
+    for (int k = 0; k < gristo::kPatternSteps; ++k)
+        rolls += gristo::decodeCircleStep(proc->playedStep(2, k)).repeat == 2 ? 1 : 0;
+    CHECK(rolls >= 2);
+    // Stopped: it still rolls, from the press.
+    auto stopped = quietKit(false);
+    setParam(*stopped, p::padRepeat, 1.0f);
+    heard = playWithInput(*stopped, 0, 100, { { 500, juce::MidiMessage::noteOn(10, 38, 0.9f) }, { 500 + 4 * kStep, juce::MidiMessage::noteOff(10, 38) } });
+    CHECK_MSG(countNote(heard, hatOut) == 4, countNote(heard, hatOut) << " hits stopped");
+}
+
+TEST("plugin: the on-screen pads play like MIDI ones")
+{
+    auto proc = quietKit(false);
+    const int kickOut = static_cast<int>(getParam(*proc, p::voiceId(p::note, 0)));
+    proc->pressPad(0, 0.7f);
+    auto heard = playWithInput(*proc, 0, 4, {});
+    proc->releasePad(0);
+    heard = playWithInput(*proc, 4 * 256, 4, {});
+    CHECK(countNote(heard, kickOut) == 0);
+    proc->pressPad(0, 0.7f);
+    heard = playWithInput(*proc, 8 * 256, 4, {});
+    CHECK(countNote(heard, kickOut) == 1);
+}

@@ -12,7 +12,8 @@ constexpr int kFormatVersion = 3; // 3: harmony map instead of chord slots, big 
 constexpr juce::int64 kMaxPresetBytes = 1 << 20;
 
 // Each id is matched without its trailing index (note0..note5 -> note).
-const char* const kRoutingBases[] = { "note", "chan", "arpChan", "arpShift", "chChan", "chShift", "kitOn", "kitGain", "freeRun", "freeTempo", "partSolo", "sepOuts" };
+const char* const kRoutingBases[] = { "note", "chan", "arpChan", "arpShift", "chChan", "chShift", "kitOn", "kitGain", "freeRun", "freeTempo", "partSolo", "sepOuts",
+                                      "padRec", "padRpt", "padChan", "padNote" }; // the pads: your setup, not the music
 
 // Presets from an older format would load with scrambled settings: they're refused.
 bool isCurrentPreset(const juce::XmlElement* xml)
@@ -83,6 +84,8 @@ Snapshot PresetManager::captureSnapshot() const
         s.lanePoints.push_back(static_cast<float>(e.load()));
     for (const auto& c : processor_.circleSteps) // and the Circles rings (24-bit codes: exact in a float)
         s.lanePoints.push_back(static_cast<float>(c.load()));
+    for (const auto& c : processor_.playedSteps) // and what was played in on the pads (the same codes)
+        s.lanePoints.push_back(static_cast<float>(c.load()));
     return s;
 }
 
@@ -107,13 +110,21 @@ void PresetManager::applySnapshot(const Snapshot& s)
             for (int k = 0; k < gristo::kMaxModPoints; ++k)
                 p::lanePoint(processor_.modPoints, lane, k).store(s.lanePoints[static_cast<size_t>(lane * gristo::kMaxModPoints + k)]);
     const size_t edits = processor_.stepEdits.size();
-    if (s.lanePoints.size() == points + edits || s.lanePoints.size() == points + edits + processor_.circleSteps.size())
+    const size_t circles = processor_.circleSteps.size(), played = processor_.playedSteps.size();
+    // Older snapshots end after the edits or the rings: what they lack starts empty.
+    if (s.lanePoints.size() == points + edits || s.lanePoints.size() == points + edits + circles
+        || s.lanePoints.size() == points + edits + circles + played)
     {
         for (size_t e = 0; e < edits; ++e)
             processor_.stepEdits[e].store(juce::jlimit(0, 2, static_cast<int>(s.lanePoints[points + e])));
-        if (s.lanePoints.size() > points + edits)
-            for (size_t c = 0; c < processor_.circleSteps.size(); ++c)
-                processor_.circleSteps[c].store(gristo::encodeCircleStep(gristo::decodeCircleStep(static_cast<int>(s.lanePoints[points + edits + c]))));
+        for (size_t c = 0; c < circles; ++c)
+            processor_.circleSteps[c].store(s.lanePoints.size() > points + edits
+                                                ? gristo::encodeCircleStep(gristo::decodeCircleStep(static_cast<int>(s.lanePoints[points + edits + c])))
+                                                : 0);
+        for (size_t c = 0; c < played; ++c)
+            processor_.playedSteps[c].store(s.lanePoints.size() > points + edits + circles
+                                                ? gristo::encodeCircleStep(gristo::decodeCircleStep(static_cast<int>(s.lanePoints[points + edits + circles + c])))
+                                                : 0);
         processor_.stepEditsChanged();
     }
 }

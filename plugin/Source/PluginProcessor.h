@@ -61,6 +61,13 @@ public:
     void setCircleStep(int voice, int step, int code);
     int circleStep(int voice, int step) const;
     // Hand edits of the drum steps (message thread): 0 as generated, 1 hit, 2 rest.
+    // Hits played in on pads (MIDI pads or the on-screen ones) while Pad Record is on.
+    gristo::params::PlayedStore playedSteps;
+    int playedStep(int voice, int step) const;
+    void clearPlayed(int voice); // -1: every drum
+    // The on-screen pads: pressed at a velocity (0..1), and let go. Message thread.
+    void pressPad(int voice, float velocity);
+    void releasePad(int voice);
     int stepEdit(int voice, int step) const;
     void setStepEdit(int voice, int step, int edit);
     void clearStepEdits(int voice); // -1: every drum
@@ -229,6 +236,10 @@ private:
         bool latch[gristo::kNumArps] {};
         bool kitOn = true, freeRun = false, soundModulated = false, separateOuts = false;
         bool lfoOnSound = false; // an LFO routed to a sound setting: it is followed between the steps
+        // Pads
+        int padChannel = 10, padNotes[gristo::kNumVoices] {};
+        bool padRecord = false, padRepeat = false;
+        double padRateSteps = 1.0;
         float kitGain = 0.7f, freeTempo = 95.0f;
     };
     void parameterChanged(const juce::String& id, float value) override;
@@ -287,6 +298,37 @@ private:
     std::array<std::array<juce::int8, 128>, gristo::kChordVoice + 1> sentChannel_ {};
     double sampleRate_ = 48000.0;
     double freePpq_ = 0.0;
+
+    // Pads: the hits that came in this block (velocity 0: let go), each pad's state, and
+    // what is played into the song.
+    struct PadEvent
+    {
+        int offset = 0, voice = 0;
+        float velocity = 0.0f;
+    };
+    std::array<PadEvent, 128> padEvents_ {};
+    int padEventCount_ = 0;
+    struct Pad
+    {
+        bool held = false;
+        float velocity = 0.0f;
+        double releasedAt = -1.0;      // beats: let go during this block (repeats until then still play)
+        double nextRepeat = 0.0;       // beats: when a held pad with note repeat sounds next
+        std::int64_t rolledStep = -1;  // the step a fast repeat last recorded as a roll
+        double suppressUntil = -1.0;   // beats: the engine's own hit of a just-recorded step is skipped till then
+        double suppressFrom = 0.0;
+        int offIn = -1;                // samples until the live hit's MIDI note-off
+    };
+    std::array<Pad, gristo::kNumVoices> pads_ {};
+    std::array<std::atomic<float>, gristo::kNumVoices> uiPadPress_ {}; // > 0: pressed at this velocity
+    std::array<std::atomic<bool>, gristo::kNumVoices> uiPadRelease_ {};
+    double padClock_ = 0.0;            // beats, running while stopped (note repeat without the song)
+    double lastPpqEnd_ = -1.0;
+    std::atomic<bool> recordingTake_ { false }; // a take in progress: one undo step when it ends
+    int padVoice(int note) const;
+    void playPads(const gristo::BlockInfo& block, double beatsPerSample);
+    void recordPadHit(int voice, double beats, float velocity, int repeat, double bpm);
+    void addLiveEvent(const gristo::OutputEvent& event);
 
     // MIDI in: notes held now (press order) and the last chord, for Latch.
     void handleMidiInput(const juce::MidiBuffer& midi);

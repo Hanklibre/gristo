@@ -1204,7 +1204,7 @@ void GristoView::timerCallback()
                 processor_.deviceLatencySeconds.store(device->getOutputLatencyInSamples() / std::max(1.0, device->getCurrentSampleRate()));
     for (int s = 0; s < gristo::sound::kNumSynths; ++s)
         updateToneLabels(s);
-    gristo::EngineParams params = p::readEngineParams(processor_.state, processor_.modPoints, &processor_.stepEdits, &processor_.circleSteps);
+    gristo::EngineParams params = p::readEngineParams(processor_.state, processor_.modPoints, &processor_.stepEdits, &processor_.circleSteps, &processor_.playedSteps);
     for (int k = 0; k < gristo::kNumLfos; ++k) // free LFOs count seconds at the song's tempo
         params.modulation.lanes[static_cast<size_t>(gristo::kLfoSourceBase + k)].lfo.bpm = processor_.displayBpm.load();
     previewEngine_.setParams(params);
