@@ -310,11 +310,18 @@ private:
     static constexpr int kMixStrips = 9;
     struct MixStrip
     {
-        Knob reverb, delay, beads, level;
+        Knob reverb, delay, beads, space, level;
         Toggle pre, mute, solo;
-        bool hasReverb = false, hasDelay = false, hasBeads = false, hasPre = false, hasLevel = false, hasMute = false, hasSolo = false;
+        bool hasReverb = false, hasDelay = false, hasBeads = false, hasSpace = false, hasPre = false, hasLevel = false, hasMute = false,
+             hasSolo = false;
+        int spaceChannel = -1;
     };
     std::array<MixStrip, kMixStrips> mixStrips_;
+    Knob spaceDepth_, spaceSpeed_;
+    std::array<float, gristo::sound::kSpaceChannels * gristo::sound::kSpaceBands> spaceShown_ {}; // the cuts last drawn
+    juce::Rectangle<int> spaceMeterBounds(int strip) const;
+    void paintSpaceMeters(juce::Graphics& g);
+    void updateMixer();
     juce::Label mixerNote_;
     void setupMixer();
     std::vector<juce::Component*> mixerPageComponents();

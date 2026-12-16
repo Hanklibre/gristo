@@ -3,6 +3,7 @@
 #include "Rings.h"
 #include "Drums.h"
 #include "Fx.h"
+#include "Space.h"
 #include "Synth.h"
 
 namespace gristo::sound {
@@ -43,6 +44,7 @@ struct SoundEngine::Impl
     float duckEnv = 0.0f, duckRelease = 0.0f, duckAttack = 0.0f, duckGain[kNumSynths] { 1.0f, 1.0f, 1.0f, 1.0f };
     float tremoloPhase[kNumSynths] {};
     Glue glue;
+    Space space; // every channel makes room for the others
     // Character: grit per part (kit, then each synth), tape on the whole mix.
     CharacterParams character;
     Crusher crusher[1 + kNumSynths];
@@ -116,6 +118,7 @@ void SoundEngine::prepare(double sampleRate)
     for (int s = 0; s < kNumSynths; ++s)
         m.chorus[s].prepare(m.sampleRate, 0.25f * static_cast<float>(s)); // staggered LFOs
     m.glue.prepare(m.sampleRate);
+    m.space.prepare(m.sampleRate);
     for (auto& c : m.crusher)
         c.prepare(m.sampleRate);
     for (auto& o : m.overdrive)
@@ -159,6 +162,7 @@ void SoundEngine::reset()
     for (auto& c : m.chorus)
         c.reset();
     m.glue.reset();
+    m.space.reset();
     for (auto& c : m.crusher)
         c.reset();
     for (auto& o : m.overdrive)
@@ -438,7 +442,12 @@ void SoundEngine::setMix(const MixParams& params)
     MixParams x = params;
     for (float* v : { &x.beadsToReverb, &x.delayLevel, &x.delayToReverb, &x.delayToBeads, &x.reverbLevel })
         *v = dsp::clamp01(finite(*v, 0.0f));
+    for (float& y : x.space)
+        y = dsp::clamp01(finite(y, 0.0f));
+    x.spaceDepthDb = std::clamp(finite(x.spaceDepthDb, 12.0f), 0.0f, 24.0f);
+    x.spaceSpeed = dsp::clamp01(finite(x.spaceSpeed, 0.5f));
     impl_->mix = x;
+    impl_->space.setParams(x.space, x.spaceDepthDb, x.spaceSpeed);
 }
 
 void SoundEngine::setRings(const RingsParams& params)
@@ -486,6 +495,18 @@ bool SoundEngine::drumActive(int voice) const
     return voice >= 0 && voice < kNumDrumVoices && impl_->drums[voice].active();
 }
 
+float SoundEngine::spaceCutDb(int channel, int band) const
+{
+    if (channel < 0 || channel >= Space::kChannels || band < 0 || band >= Space::kBands)
+        return 0.0f;
+    return impl_->space.cutDb(channel, band);
+}
+
+float SoundEngine::spaceBandHz(int band)
+{
+    return Space::bandHz(band);
+}
+
 void SoundEngine::render(float* left, float* right, int numSamples, float gain, const Stems* stems)
 {
     // A stem sample: same gain and ceiling as the mix, without the glue compressor.
@@ -515,6 +536,7 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
 
     for (int i = 0; i < numSamples; ++i)
     {
+        m.space.beginSample();
         // Drums
         float kl = 0.0f, kr = 0.0f;
         float dry[kNumDrumVoices] {};
@@ -592,6 +614,7 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
             m.crusher[0].process(kl, kr);
         if (m.overdrive[0].on())
             m.overdrive[0].process(kl, kr);
+        m.space.process(0, kl, kr);
 
         auto glide = [&m](float& value, float target) { value += (target - value) * m.sendCoef; };
         glide(m.revSend[0], m.kit.reverbSend);
@@ -661,6 +684,7 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
             yr *= post;
             if (post <= 0.0f)
                 continue;
+            m.space.process(1 + s, yl, yr);
             if (synthStem[s])
                 toStem(stems->synth[s], i, yl, yr);
             else
@@ -690,6 +714,7 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
                 beadsInR += gr * beadsTap;
                 gl *= post;
                 gr *= post;
+                m.space.process(5, gl, gr);
                 revIn += (gl + gr) * 0.5f * m.ringsParams.reverb;
                 dlyIn += (gl + gr) * 0.5f * m.ringsParams.delay;
                 if (ringsStem)

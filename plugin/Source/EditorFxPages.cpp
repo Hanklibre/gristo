@@ -110,12 +110,13 @@ namespace {
 struct StripSpec
 {
     const char* name;
-    juce::String reverb, delay, beads, pre, level, mute, solo;
+    juce::String reverb, delay, beads, pre, level, mute, solo, space;
+    int spaceChannel = -1; // its Space channel in the sound engine
 };
 std::vector<StripSpec> mixerSpecs()
 {
     std::vector<StripSpec> specs;
-    specs.push_back({ "Kit", p::kitReverb, p::kitDelay, {}, {}, {}, {}, {} });
+    specs.push_back({ "Kit", p::kitReverb, p::kitDelay, {}, {}, {}, {}, {}, p::yieldKit, 0 });
     for (int arp = 0; arp <= gristo::kNumArps; ++arp)
     {
         const int synth = arp == gristo::kNumArps ? gristo::sound::kChordSynth : gristo::mod::synthOfArp(arp);
@@ -123,9 +124,10 @@ std::vector<StripSpec> mixerSpecs()
         specs.push_back({ arp == gristo::kNumArps ? "Chords" : arp == 0 ? "Arp 1" : arp == 1 ? "Arp 2" : "Arp 3",
                           p::laneId(p::synthReverb, synth), p::laneId(p::synthDelay, synth), p::laneId(p::beadsSend, synth),
                           p::laneId(p::beadsPre, synth), p::laneId(p::synthLevel, synth), p::voiceId(p::partMute, part),
-                          p::voiceId(p::partSolo, part) });
+                          p::voiceId(p::partSolo, part), p::laneId(p::yieldSynth, synth), 1 + synth });
     }
-    specs.push_back({ "Rings", p::ringsReverb, p::ringsDelay, p::ringsBeads, p::ringsBeadsPre, p::ringsLevel, p::ringsMute, p::ringsSolo });
+    specs.push_back({ "Rings", p::ringsReverb, p::ringsDelay, p::ringsBeads, p::ringsBeadsPre, p::ringsLevel, p::ringsMute, p::ringsSolo, p::yieldRings,
+                      gristo::sound::kSpaceChannels - 1 });
     specs.push_back({ "Beads", p::beadsToReverb, {}, {}, {}, p::beadsLevel, p::beadsMute, p::beadsSolo });
     specs.push_back({ "Delay", p::delayToReverb, {}, p::delayToBeads, {}, p::delayLevel, p::delayMute, {} });
     specs.push_back({ "Reverb", {}, {}, {}, {}, p::reverbLevel, p::reverbMute, {} });
@@ -151,6 +153,11 @@ void GristoView::setupMixer()
         knob(strip.reverb, spec.reverb, "Reverb", strip.hasReverb, "How much goes to the reverb.");
         knob(strip.delay, spec.delay, "Delay", strip.hasDelay, "How much goes to the delay.");
         knob(strip.beads, spec.beads, "Beads", strip.hasBeads, "How much Beads records of it.");
+        knob(strip.space, spec.space, "Yield", strip.hasSpace,
+             "How much this channel gives way to the others, band by band: where the rest of the mix is louder than it "
+             "(a kick under the bass, a lead over the pad), it is pulled down there and only there, so each keeps its own room. "
+             "0: it stands its ground. The bars under it show its cuts, low to high.");
+        strip.spaceChannel = spec.spaceChannel;
         strip.hasLevel = spec.level.isNotEmpty();
         if (strip.hasLevel)
         {
@@ -179,8 +186,13 @@ void GristoView::setupMixer()
             setHelp(strip.solo.button, name + " solo", "Only soloed channels sound (the delay and reverb returns stay).");
         }
     }
+    setupSmallKnob(spaceDepth_, p::yieldDepth, "Depth");
+    setHelp(spaceDepth_, "Yield depth", "The deepest cut a channel makes on a band when it yields (each channel's Yield knob scales it).");
+    setupSmallKnob(spaceSpeed_, p::yieldSpeed, "Speed");
+    setHelp(spaceSpeed_, "Yield speed", "How fast the cuts let go: slow is smooth, fast breathes with every hit.");
     mixerNote_.setText("Every level and send lives here. Order: the parts and Rings feed the Delay, the Delay feeds Beads, "
-                       "all of them feed the Reverb. Kit levels are per drum, on the left. The Delay's sound is on the FX / Beads page.",
+                       "all of them feed the Reverb. Kit levels are per drum, on the left. Yield: a channel steps aside, band by band, "
+                       "where the others are louder (turn it up on the parts that should give way).",
                        juce::dontSendNotification);
     mixerNote_.setFont(juce::FontOptions(11.5f));
     mixerNote_.setColour(juce::Label::textColourId, colours::dim);
@@ -189,12 +201,12 @@ void GristoView::setupMixer()
 
 std::vector<juce::Component*> GristoView::mixerPageComponents()
 {
-    std::vector<juce::Component*> list { &mixerNote_ };
+    std::vector<juce::Component*> list { &mixerNote_, &spaceDepth_.slider, &spaceDepth_.label, &spaceSpeed_.slider, &spaceSpeed_.label };
     for (auto& strip : mixStrips_)
     {
         // The sends' captions are the row labels on the left; only Level keeps its own.
         for (auto [knob, has] : { std::pair<Knob*, bool> { &strip.reverb, strip.hasReverb }, { &strip.delay, strip.hasDelay },
-                                  { &strip.beads, strip.hasBeads }, { &strip.level, strip.hasLevel } })
+                                  { &strip.beads, strip.hasBeads }, { &strip.space, strip.hasSpace }, { &strip.level, strip.hasLevel } })
             if (has)
             {
                 list.push_back(&knob->slider);
@@ -208,4 +220,63 @@ std::vector<juce::Component*> GristoView::mixerPageComponents()
                 list.push_back(&toggle->button);
     }
     return list;
+}
+
+// Yield's meters: under each channel's Yield knob, its sixteen bands (low to high) hang
+// down by how much they are cut.
+juce::Rectangle<int> GristoView::spaceMeterBounds(int strip) const
+{
+    const int x = kPageX + kMixX0 + strip * kMixColW;
+    return { x + 12, kPageY + 266, kMixColW - 24, 20 };
+}
+
+void GristoView::paintSpaceMeters(juce::Graphics& g)
+{
+    static constexpr float kFullScaleDb = 24.0f;
+    const juce::Colour stripColours[kMixStrips] = { voiceColours[0], arpColours[0], arpColours[1], arpColours[2], colours::random,
+                                                    colours::cool, colours::accent, colours::dim, colours::dim };
+    for (int i = 0; i < kMixStrips; ++i)
+    {
+        const auto& strip = mixStrips_[static_cast<size_t>(i)];
+        if (strip.spaceChannel < 0)
+            continue;
+        const auto r = spaceMeterBounds(i).toFloat();
+        g.setColour(colours::outline.withAlpha(0.6f));
+        g.drawHorizontalLine(juce::roundToInt(r.getY()), r.getX(), r.getRight());
+        const float barW = r.getWidth() / gristo::sound::kSpaceBands;
+        g.setColour(stripColours[i].withAlpha(0.85f));
+        for (int b = 0; b < gristo::sound::kSpaceBands; ++b)
+        {
+            const float cut = -spaceShown_[static_cast<size_t>(strip.spaceChannel * gristo::sound::kSpaceBands + b)];
+            if (cut < 0.1f)
+                continue;
+            const float h = std::min(1.0f, cut / kFullScaleDb) * r.getHeight();
+            g.fillRect(r.getX() + b * barW + 0.5f, r.getY() + 1.0f, barW - 1.0f, h);
+        }
+    }
+}
+
+void GristoView::updateMixer()
+{
+    if (page_ != kMixerPage)
+        return;
+    for (int i = 0; i < kMixStrips; ++i)
+    {
+        const int channel = mixStrips_[static_cast<size_t>(i)].spaceChannel;
+        if (channel < 0)
+            continue;
+        bool changed = false;
+        for (int b = 0; b < gristo::sound::kSpaceBands; ++b)
+        {
+            const auto index = static_cast<size_t>(channel * gristo::sound::kSpaceBands + b);
+            const float cut = processor_.displaySpaceCut[index].load(std::memory_order_relaxed);
+            if (std::abs(cut - spaceShown_[index]) > 0.25f)
+            {
+                spaceShown_[index] = cut;
+                changed = true;
+            }
+        }
+        if (changed)
+            repaint(spaceMeterBounds(i));
+    }
 }

@@ -13,6 +13,8 @@ namespace gristo::sound {
 constexpr int kNumDrumVoices = 6; // kick, snare, hihat 1, hihat 2, perc 1, perc 2
 constexpr int kNumSynths = 4;     // one per arp, then the chords (polyphonic)
 constexpr int kChordSynth = 3;
+// Space (see MixParams): its channels (the kit, the synths, Rings) and bands.
+constexpr int kSpaceChannels = kNumSynths + 2, kSpaceBands = 16;
 
 // New kits and sounds are appended so saved choices keep their meaning.
 enum class Kit : int { Classic = 0, Eight08, Trap, LoFi, Minimal, Reggaeton, House, Techno, Breakbeat, Jungle, Amapiano, Dancehall, Temple, DustySoul, Acoustic, Count };
@@ -240,6 +242,10 @@ struct MixParams
     bool delayMute = false;
     float reverbLevel = 1.0f;
     bool reverbMute = false;
+    // Space: how much each channel (the kit, the synths in order, Rings) gives way,
+    // band by band, to the sum of the others; the deepest cut and how fast it lets go.
+    std::array<float, kSpaceChannels> space {};
+    float spaceDepthDb = 12.0f, spaceSpeed = 0.5f;
 };
 
 // A one-shot sample that replaces a drum voice's synthesized sound.
@@ -298,6 +304,9 @@ public:
     // For tests and meters.
     int activeSynthVoices(int synth) const;
     bool drumActive(int voice) const;
+    // Space's cut on a channel's band (dB, 0 or below) and the band's centre.
+    float spaceCutDb(int channel, int band) const;
+    static float spaceBandHz(int band);
 
 private:
     struct Impl;

@@ -1376,3 +1376,30 @@ TEST("plugin: a Vintage patch loads into a part's parameters and plays; the pane
         CHECK(p::readSynthParams(other->state, 0).vintage == read.vintage);
     }
 }
+
+TEST("plugin: Space's knobs reach the mixer, its cuts reach the display, and it all plays")
+{
+    namespace snd = gristo::sound;
+    auto proc = makeProcessor();
+    setParam(*proc, p::yieldKit, 0.2f);
+    setParam(*proc, p::laneId(p::yieldSynth, snd::kChordSynth), 0.7f);
+    setParam(*proc, p::yieldRings, 0.4f);
+    setParam(*proc, p::yieldDepth, 18.0f);
+    const snd::MixParams mix = p::readMixParams(proc->state);
+    CHECK(std::abs(mix.space[0] - 0.2f) < 1e-3f);
+    CHECK(std::abs(mix.space[1 + snd::kChordSynth] - 0.7f) < 1e-3f);
+    CHECK(std::abs(mix.space[snd::kSpaceChannels - 1] - 0.4f) < 1e-3f);
+    CHECK(mix.space[1] == 0.0f);
+    CHECK(std::abs(mix.spaceDepthDb - 18.0f) < 0.05f);
+    // Every part yielding while the drums and arps play: it ducks somewhere, stays finite.
+    for (int synth = 0; synth < snd::kNumSynths; ++synth)
+        setParam(*proc, p::laneId(p::yieldSynth, synth), 1.0f);
+    setParam(*proc, p::laneId(p::arpOn, 0), 1.0f);
+    proc->pump(2);
+    const Run run = play(*proc, 600);
+    CHECK(run.nonFinite == 0 && run.peak > 0.01f && run.peak <= 1.0f);
+    float deepest = 0.0f;
+    for (const auto& cut : proc->displaySpaceCut)
+        deepest = std::min(deepest, cut.load());
+    CHECK(deepest < -0.5f);
+}

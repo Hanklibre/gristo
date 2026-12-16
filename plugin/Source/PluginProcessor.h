@@ -194,6 +194,8 @@ public:
     // A whole progression, chord after chord at the tempo, while stopped (cell, beats).
     void auditionSequence(const std::vector<std::pair<int, int>>& chords);
     std::array<std::atomic<float>, gristo::kNumParts> displayActivity {}; // velocity of the latest note-on; the editor clears it
+    // Space's cuts (dB), channel by channel (kit, synths, Rings), band by band.
+    std::array<std::atomic<float>, gristo::sound::kSpaceChannels * gristo::sound::kSpaceBands> displaySpaceCut {};
 
 private:
     std::atomic<double> bufferSeconds_ { 0.0 };

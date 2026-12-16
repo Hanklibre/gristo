@@ -1221,6 +1221,7 @@ void GristoView::timerCallback()
     }
     updateModulationPanel();
     updateVoicePage();
+    updateMixer();
     if (lfoView_.isVisible())
         lfoView_.repaint();
     for (int v = 0; v < gristo::kNumVoices; ++v)
@@ -2256,12 +2257,22 @@ void GristoView::paint(juce::Graphics& g)
         g.setColour(colours::dim);
         g.setFont(juce::FontOptions(11.0f));
         const char* const rows[3] = { "Reverb", "Delay", "Beads" };
-        const int rowY[3] = { py + 70, py + 130, py + 190 };
+        const int rowY[3] = { py + 66, py + 114, py + 162 };
         for (int r = 0; r < 3; ++r)
             g.drawText(rows[r], px + 14, rowY[r], 60, 20, juce::Justification::centredLeft);
         g.setFont(theme::titleFont());
         g.setColour(colours::faint);
-        g.drawText("SENDS", px + 14, py + 54, 60, 14, juce::Justification::centredLeft);
+        g.drawText("SENDS", px + 14, py + 50, 60, 14, juce::Justification::centredLeft);
+        g.drawText("YIELD", px + 14, py + 236, 60, 14, juce::Justification::centredLeft);
+        g.drawText("CUTS", px + 14, py + 270, 60, 14, juce::Justification::centredLeft);
+        // The returns don't yield; their row holds Yield's two global knobs.
+        {
+            const int sx = px + kMixX0 + 6 * kMixColW;
+            g.setColour(colours::dim);
+            g.setFont(juce::FontOptions(10.5f));
+            g.drawFittedText("Yield, for every channel:", sx + 6, py + 228, kMixColW - 8, 34, juce::Justification::centredRight, 2);
+        }
+        paintSpaceMeters(g);
     }
     else if (page_ == kVoicePage)
         paintVoicePage(g);
@@ -2530,16 +2541,20 @@ void GristoView::resized()
         auto& strip = mixStrips_[static_cast<size_t>(i)];
         const int x = px + kMixX0 + i * kMixColW;
         const int cx = x + kMixColW / 2;
-        placeSmallKnob(strip.reverb, cx - 22, py + 64);
-        placeSmallKnob(strip.delay, cx - 22, py + 124);
-        placeSmallKnob(strip.beads, cx - 22, py + 184);
-        strip.pre.button.setBounds(cx - 20, py + 232, 40, 20);
-        placeKnob(strip.level, { x + 10, py + 262, kMixColW - 20, 110 });
-        strip.mute.button.setBounds(cx - 27, py + 384, 26, 26);
-        strip.solo.button.setBounds(cx + 1, py + 384, 26, 26);
+        placeSmallKnob(strip.reverb, cx - 22, py + 60);
+        placeSmallKnob(strip.delay, cx - 22, py + 108);
+        placeSmallKnob(strip.beads, cx - 22, py + 156);
+        strip.pre.button.setBounds(cx - 20, py + 194, 40, 20);
+        placeSmallKnob(strip.space, cx - 22, py + 226);
+        placeKnob(strip.level, { x + 10, py + 292, kMixColW - 20, 100 });
+        strip.mute.button.setBounds(cx - 27, py + 400, 26, 26);
+        strip.solo.button.setBounds(cx + 1, py + 400, 26, 26);
         if (!strip.hasSolo)
-            strip.mute.button.setBounds(cx - 13, py + 384, 26, 26);
+            strip.mute.button.setBounds(cx - 13, py + 400, 26, 26);
     }
+    // Yield's own two, where the returns (which don't yield) have their Yield row.
+    placeSmallKnob(spaceDepth_, px + kMixX0 + 7 * kMixColW + kMixColW / 2 - 22, py + 226);
+    placeSmallKnob(spaceSpeed_, px + kMixX0 + 8 * kMixColW + kMixColW / 2 - 22, py + 226);
     mixerNote_.setBounds(px + 16, py + kPageH - 44, kPageW - 32, 36);
     // Rings page
     {

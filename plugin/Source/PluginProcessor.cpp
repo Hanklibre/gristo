@@ -578,6 +578,9 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     }
     renderWithSteps(numSamples);
 
+    for (int c = 0; c < gristo::sound::kSpaceChannels; ++c)
+        for (int b = 0; b < gristo::sound::kSpaceBands; ++b)
+            displaySpaceCut[static_cast<size_t>(c * gristo::sound::kSpaceBands + b)].store(sound_.spaceCutDb(c, b), std::memory_order_relaxed);
     for (int a = 0; a < gristo::kNumArps; ++a)
         displayArpCount[static_cast<size_t>(a)].store(engine_.arpCount(a));
     displayPlaying.store(block.playing);

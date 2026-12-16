@@ -214,6 +214,12 @@ inline const juce::String delayToReverb = "dlyToRev";
 inline const juce::String delayToBeads = "dlyToBeads";
 inline const juce::String reverbLevel = "revLevel";
 inline const juce::String reverbMute = "revMute";
+// Yield: each channel gives way, band by band, to the others (see sound::MixParams space)
+inline const juce::String yieldKit = "yldKit";
+inline const juce::String yieldSynth = "yldSyn"; // + synth index
+inline const juce::String yieldRings = "yldRings";
+inline const juce::String yieldDepth = "yldDepth";
+inline const juce::String yieldSpeed = "yldSpeed";
 
 // Rhythm: a clock divider per drum; Every and Chance for chord stabs; Push and
 // Re-strike for held chords.

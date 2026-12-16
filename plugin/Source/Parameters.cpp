@@ -654,7 +654,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                                                                    amountAttributes()));
         }
     }
-    appendVintageParams(layout); // the Vintage voice's panels: last
+    appendVintageParams(layout); // the Vintage voice's panels
+    // Space, on the mixer: last
+    layout.add(percentParam(yieldKit, "Kit Yield", 0.0f));
+    for (int synth = 0; synth < sound::kNumSynths; ++synth)
+        layout.add(percentParam(laneId(yieldSynth, synth),
+                                (synth < kNumArps ? "Synth " + juce::String(synth + 1) : juce::String("Chord Synth")) + " Yield", 0.0f));
+    layout.add(percentParam(yieldRings, "Rings Yield", 0.0f));
+    layout.add(floatParam(yieldDepth, "Yield Depth", { 0.0f, 24.0f, 0.1f }, 12.0f, "dB", 1));
+    layout.add(percentParam(yieldSpeed, "Yield Speed", 0.5f));
     return layout;
 }
 
@@ -993,6 +1001,12 @@ sound::MixParams readMixParams(const juce::AudioProcessorValueTreeState& s)
     m.delayToBeads = load(s, delayToBeads);
     m.reverbLevel = load(s, reverbLevel);
     m.reverbMute = load(s, reverbMute) > 0.5f;
+    m.space[0] = load(s, yieldKit);
+    for (int synth = 0; synth < sound::kNumSynths; ++synth)
+        m.space[static_cast<size_t>(1 + synth)] = load(s, laneId(yieldSynth, synth));
+    m.space[static_cast<size_t>(sound::kSpaceChannels - 1)] = load(s, yieldRings);
+    m.spaceDepthDb = load(s, yieldDepth);
+    m.spaceSpeed = load(s, yieldSpeed);
     return m;
 }
 

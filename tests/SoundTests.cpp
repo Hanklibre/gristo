@@ -4,6 +4,7 @@
 #include "../sound/src/Dsp.h"
 #include "../sound/src/Synth.h"
 #include "../sound/src/Fx.h"
+#include "../sound/src/Space.h"
 
 #include <algorithm>
 #include <cmath>
@@ -2035,4 +2036,121 @@ TEST("synth: the Vintage panel reaches the sound: a mono patch is one voice, its
     }
     std::sort(levels.begin(), levels.end());
     CHECK(levels.back() > levels.front() * 1.2f); // the models are not all the same
+}
+
+namespace {
+// A tone's level in a signal (dB), by Goertzel.
+float toneDb(const std::vector<float>& x, double hz)
+{
+    const double w = 2.0 * kPi * hz / kRate;
+    double s1 = 0.0, s2 = 0.0;
+    for (float v : x)
+    {
+        const double s0 = v + 2.0 * std::cos(w) * s1 - s2;
+        s2 = s1;
+        s1 = s0;
+    }
+    const double power = s1 * s1 + s2 * s2 - 2.0 * std::cos(w) * s1 * s2;
+    return static_cast<float>(10.0 * std::log10(power / (0.25 * static_cast<double>(x.size()) * static_cast<double>(x.size())) + 1e-20));
+}
+
+// Space with a "kick" (60 Hz, loud) on the kit and a "bass" (60 Hz and 2 kHz, quieter)
+// on channel 1; returns the bass's output over the last half second.
+std::vector<float> spaceBass(float bassYield, float kitLevel, Space* out = nullptr)
+{
+    Space space;
+    space.prepare(static_cast<float>(kRate));
+    std::array<float, Space::kChannels> yield {};
+    yield[1] = bassYield;
+    space.setParams(yield, 12.0f, 0.5f);
+    std::vector<float> tail;
+    const int n = static_cast<int>(kRate * 1.5);
+    for (int i = 0; i < n; ++i)
+    {
+        const double t = i / kRate;
+        space.beginSample();
+        float kl = kitLevel * static_cast<float>(std::sin(2.0 * kPi * 60.0 * t)), kr = kl;
+        float bl = 0.1f * static_cast<float>(std::sin(2.0 * kPi * 60.0 * t) + std::sin(2.0 * kPi * 2000.0 * t)), br = bl;
+        space.process(0, kl, kr);
+        space.process(1, bl, br);
+        if (i >= n - static_cast<int>(kRate / 2))
+            tail.push_back(bl);
+    }
+    if (out != nullptr)
+        *out = space;
+    return tail;
+}
+} // namespace
+
+TEST("sound: Space: a channel gives way where the others are louder, and only there")
+{
+    const auto dry = spaceBass(0.0f, 0.5f);
+    Space space;
+    const auto wet = spaceBass(1.0f, 0.5f, &space);
+    // Under the kick, the bass's low end is pulled down most of the depth...
+    CHECK(toneDb(dry, 60.0) - toneDb(wet, 60.0) > 8.0f);
+    // ...its top, where nothing else plays, is left alone,
+    CHECK(std::abs(toneDb(dry, 2000.0) - toneDb(wet, 2000.0)) < 1.0f);
+    // and the kick, which doesn't yield, is never cut.
+    for (int b = 0; b < Space::kBands; ++b)
+        CHECK(space.cutDb(0, b) == 0.0f);
+    CHECK(space.cutDb(1, 1) < -8.0f);   // 60 Hz
+    CHECK(space.cutDb(1, 12) > -0.5f);  // 4.8 kHz
+    // A bass that outweighs the kit keeps its low end.
+    const auto louder = spaceBass(1.0f, 0.01f);
+    CHECK(toneDb(dry, 60.0) - toneDb(louder, 60.0) < 1.0f);
+}
+
+TEST("sound: Space at rest changes nothing, and stays bounded with everything yielding")
+{
+    // Nothing yields: every sample passes untouched.
+    Space space;
+    space.prepare(static_cast<float>(kRate));
+    space.setParams({}, 24.0f, 1.0f);
+    bool exact = true;
+    for (int i = 0; i < 4800; ++i)
+    {
+        space.beginSample();
+        const float x = static_cast<float>(std::sin(i * 0.05));
+        float l = x, r = -x;
+        space.process(0, l, r);
+        space.process(3, l, r);
+        exact = exact && l == x && r == -x;
+    }
+    CHECK(exact);
+
+    // The whole engine, every channel yielding at full depth and speed: finite, no louder.
+    auto render = [](float yield) {
+        SoundEngine e;
+        dryEngine(e);
+        e.setKit(KitParams {});
+        for (int s = 0; s < kNumSynths; ++s)
+        {
+            SynthParams sp;
+            sp.sound = SynthSound::Vintage;
+            e.setSynth(s, sp);
+        }
+        MixParams mix;
+        mix.space.fill(yield);
+        mix.spaceDepthDb = 24.0f;
+        mix.spaceSpeed = 1.0f;
+        e.setMix(mix);
+        Rendered out;
+        for (int bar = 0; bar < 4; ++bar)
+        {
+            e.triggerDrum(0, 1.0f);
+            e.triggerDrum(2, 0.8f);
+            for (int s = 0; s < kNumSynths; ++s)
+                e.noteOn(s, 40 + 12 * s, static_cast<float>(40 + 12 * s), 0.9f);
+            renderInto(e, out, 0.25);
+            for (int s = 0; s < kNumSynths; ++s)
+                e.noteOff(s, 40 + 12 * s);
+            renderInto(e, out, 0.25);
+        }
+        return out;
+    };
+    const auto plain = render(0.0f), spaced = render(1.0f);
+    CHECK(spaced.finite);
+    CHECK(spaced.rms(0, spaced.left.size()) <= plain.rms(0, plain.left.size()) * 1.01f);
+    CHECK(spaced.rms(0, spaced.left.size()) > plain.rms(0, plain.left.size()) * 0.3f);
 }
