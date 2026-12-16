@@ -33,10 +33,11 @@ enum class SynthSound : int
     ChipLead, ChipBass, ChipArp, WaveVox,                       // chip voice (Felucca LOFI)
     FmRhodes, DxBass, FmBells, FmMarimba, FmBrass, FmGlass,     // FM (the four-operator engine)
     PwmPad, MonoBass, SemPad, FmPluck, FmPad, FmChoir,          // added with the new synth engine
+    Vintage,                                                    // the analog voice built from VintageParams
     Count
 };
 const char* synthSoundName(SynthSound sound);
-const char* synthCategoryName(SynthSound sound); // "Bass", "Keys", "Pads", "Leads", "Brass"
+const char* synthCategoryName(SynthSound sound); // "Bass", "Keys", "Pads", "Leads", "Brass", "Vintage"
 
 // One drum's own sound, on top of the kit. Everything at its default leaves the kit's
 // sound as designed.
@@ -88,6 +89,38 @@ struct KitParams
 // Macro knobs are 0..1 with 0.5 = the sound as designed (glide and level excepted).
 constexpr int kSynthToneKnobs = 8;
 
+// The Vintage sound: a classic subtractive voice set from the panel, every value as it
+// is (not around a design). Cutoff, Resonance, Env, Attack, Release, Glide and the
+// filter model are the synth's own knobs (SynthParams); here is the rest of the panel.
+struct VintageParams
+{
+    // Oscillators: wave -1 sine .. 0 triangle .. 0.5 saw .. 1 square; pw the pulse width.
+    float wave1 = 0.5f, pw = 0.5f, level1 = 1.0f;
+    float wave2 = 0.5f, level2 = 0.0f, interval = 0.0f, detune = 7.0f; // semitones, cents
+    bool sync = false;
+    float sub = 0.0f;       // 0..1, an octave down
+    bool subSquare = false; // sine or square
+    float noise = 0.0f;     // 0..1
+    int unison = 1;         // 1..3 oscillators per note
+    float spread = 10.0f;   // cents between them
+    // Filter (its model: SynthParams::filterChoice), and the envelopes (seconds).
+    float keyTrack = 0.5f;  // 0..1
+    float drive = 0.2f;     // 0..1: into the filter, clean .. saturated
+    float hpf = 0.0f;       // 0..1: the high-pass before it, 15 Hz .. 1 kHz
+    float filterAttack = 0.003f, filterDecay = 0.4f, filterSustain = 0.3f, filterRelease = 0.3f;
+    float ampDecay = 0.6f, ampSustain = 0.9f;
+    // Modulation, and the character.
+    float vibratoHz = 5.5f, vibrato = 0.0f; // depth 0..1 (up to half a semitone)
+    float pwmHz = 0.6f, pwm = 0.0f;         // depth 0..1
+    float velocity = 0.5f;                  // how much harder notes open the filter
+    float vintage = 0.4f;                   // 0..1: drift, and how much the voices differ
+    int chorus = 0;                         // 0 off, 1 I, 2 II, 3 I+II
+    bool mono = false;
+    float volume = 0.35f;                   // the voice's own output, before the mixer (0.35: as loud as the other sounds)
+    bool operator==(const VintageParams& o) const;
+    bool operator!=(const VintageParams& o) const { return !(*this == o); }
+};
+
 struct SynthParams
 {
     SynthSound sound = SynthSound::AcidBass;
@@ -112,9 +145,25 @@ struct SynthParams
     std::array<float, kSynthToneKnobs> tone { 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f };
     int filterChoice = 0;
     int fmAlgorithm = 0;
+    VintageParams vintage; // the Vintage sound's panel
 };
 // What a sound's Tone knob does, for the panel ("Wave", "Ratio A", ...).
 const char* synthToneName(SynthSound sound, int knob);
+
+// Ready-made Vintage patches: the panel and the synth's own knobs (Cutoff 0..1 = 40 Hz
+// .. 900 Hz .. 16 kHz, Resonance, Env 0..1 = 0..8 octaves, Attack, Release, Glide)
+// and the filter model, as the plugin loads them into its parameters.
+struct VintagePatch
+{
+    const char* name;
+    const char* kind; // "Bass", "Lead", "Pad", "Brass", "Keys", "FX"
+    VintageParams panel;
+    float cutoff, resonance, env, attack, release, glide;
+    int filter; // SynthParams::filterChoice
+};
+const std::vector<VintagePatch>& vintagePatches();
+// A patch as the synth plays it (for tests and auditions).
+SynthParams vintageSynthParams(const VintagePatch& patch);
 
 struct FxParams
 {

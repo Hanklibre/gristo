@@ -30,6 +30,7 @@
       <FILE id="f00090" name="Beads.cpp" compile="1" resource="0" file="../sound/src/Beads.cpp"/>
       <FILE id="f00091" name="BeadsReverb.cpp" compile="1" resource="0" file="../sound/src/BeadsReverb.cpp"/>
       <FILE id="f00092" name="Rings.cpp" compile="1" resource="0" file="../sound/src/Rings.cpp"/>
+      <FILE id="f00102" name="VintagePatches.cpp" compile="1" resource="0" file="../sound/src/VintagePatches.cpp"/>
     </GROUP>
     <GROUP id="gfonts" name="fonts">
       <FILE id="f00100" name="Inter-Regular.ttf" compile="0" resource="1" file="../plugin/Resources/Inter-Regular.ttf"/>
@@ -52,6 +53,7 @@
             file="../plugin/Source/PluginEditor.cpp"/>
       <FILE id="fed00" name="EditorArps.cpp" compile="1" resource="0" file="../plugin/Source/EditorArps.cpp"/>
       <FILE id="fed01" name="EditorChords.cpp" compile="1" resource="0" file="../plugin/Source/EditorChords.cpp"/>
+      <FILE id="fed05" name="EditorVoice.cpp" compile="1" resource="0" file="../plugin/Source/EditorVoice.cpp"/>
       <FILE id="fed02" name="EditorCircles.cpp" compile="1" resource="0" file="../plugin/Source/EditorCircles.cpp"/>
       <FILE id="fed03" name="EditorFxPages.cpp" compile="1" resource="0" file="../plugin/Source/EditorFxPages.cpp"/>
       <FILE id="fed04" name="EditorSound.cpp" compile="1" resource="0" file="../plugin/Source/EditorSound.cpp"/>

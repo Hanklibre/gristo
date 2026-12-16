@@ -27,7 +27,7 @@ void GristoView::setupSoundPage()
     {
         auto& row = synthRows_[a];
         // Sounds grouped by category; item ids stay index + 1 for the attachment.
-        for (const char* category : { "Bass", "Keys", "Pads", "Leads", "Brass" })
+        for (const char* category : { "Vintage", "Bass", "Keys", "Pads", "Leads", "Brass" })
         {
             row.sound.addSectionHeading(category);
             for (int i = 0; i < static_cast<int>(gristo::sound::SynthSound::Count); ++i)
@@ -38,6 +38,9 @@ void GristoView::setupSoundPage()
             }
         }
         addAndMakeVisible(row.sound);
+        row.voice.onClick = [this, a] { openVoice(a); };
+        addAndMakeVisible(row.voice);
+        setHelp(row.voice, "Voice", "The Vintage voice's whole panel for this part: oscillators, filter models, both envelopes, chorus, and its patches.");
         row.soundAttachment = std::make_unique<ComboIdAttachment>(*processor_.state.getParameter(p::laneId(p::synthSound, a)), row.sound);
         const int arp = mod::arpOfSynth(a);
         const juce::String name = arp < 0 ? juce::String("Chords ") : "Arp " + juce::String(arp + 1) + " ";
@@ -171,7 +174,7 @@ std::vector<juce::Component*> GristoView::soundPageComponents()
 std::vector<juce::Component*> GristoView::synthComponents(int synth)
 {
     auto& row = synthRows_[synth];
-    std::vector<juce::Component*> list { &row.sound, row.octave.get(), &row.bodyType.box, &row.filter.box, &row.filter.label, &row.algo.box, &row.algo.label };
+    std::vector<juce::Component*> list { &row.sound, &row.voice, row.octave.get(), &row.bodyType.box, &row.filter.box, &row.filter.label, &row.algo.box, &row.algo.label };
     for (Knob* k : { &row.cutoff, &row.resonance, &row.env, &row.attack, &row.release, &row.glide, &row.duck, &row.body,
                      &row.bodyTune, &row.bodyDecay })
     {

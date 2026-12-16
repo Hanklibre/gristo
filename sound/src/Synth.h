@@ -94,6 +94,11 @@ const SynthPatch& synthPatch(SynthSound sound);
 // The eight Tone knobs move a sound away from its design (0.5 each = as designed): what
 // they do depends on the engine. The labels for the panel.
 SynthPatch applyTone(const SynthPatch& patch, const SynthParams& params);
+// A filter model picked over the design (SynthParams::filterChoice, 0: keep it).
+void applyFilterChoice(SynthPatch& patch, int choice);
+// The Vintage sound's patch: its panel (SynthParams::vintage) and the filter picked.
+SynthPatch vintagePatch(const SynthParams& params);
+constexpr float kVintageLevel = 0.8f; // its level, matched to the other sounds
 
 class SynthVoice
 {

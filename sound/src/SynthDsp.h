@@ -303,7 +303,7 @@ private:
 // Solved per sample as the zero-delay filters above (each diode pair's conductance
 // from the last sample, the linear system exactly, trapezoidal). The coupling makes
 // its slope gentler near the cutoff and the resonance rubbery; the bass thins as the
-// resonance rises (the DC gain is 0.2 / (1 + 0.2 k)), half of that given back here.
+// resonance rises (the DC gain is 0.2 / (1 + 0.2 k)), most of that given back here.
 // Linear analysis: it rings at sqrt(0.9) wc and self-oscillates from k = 46.12.
 class DiodeLadderFilter
 {
@@ -343,8 +343,9 @@ public:
             y_[static_cast<size_t>(i)] = std::abs(m[i][4]) < 1e-20f ? 0.0f : m[i][4];
         xLast_ = x;
         uLast_ = x - k * y_[3];
-        // Unity at no resonance, and half the bass lost to the resonance given back.
-        return y_[3] * 5.0f * std::sqrt(1.0f + 0.2f * k);
+        // Unity at no resonance; most of the bass lost to the resonance given back (it
+        // still thins, as the originals do, but no longer drops out of the mix).
+        return y_[3] * 5.0f * std::pow(1.0f + 0.2f * k, 0.75f);
     }
 
 private:

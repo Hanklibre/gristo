@@ -1346,3 +1346,33 @@ TEST("plugin: LFO routings to parameters are saved by name and come back")
     const Run run = play(*other, 400);
     CHECK(run.nonFinite == 0 && run.unpaired == 0);
 }
+
+TEST("plugin: a Vintage patch loads into a part's parameters and plays; the panel travels with the state")
+{
+    namespace snd = gristo::sound;
+    const auto& patches = snd::vintagePatches();
+    for (int i : { 0, 1, 9 })
+    {
+        auto proc = makeProcessor();
+        proc->loadVintagePatch(0, i);
+        const snd::SynthParams read = p::readSynthParams(proc->state, 0), want = snd::vintageSynthParams(patches[static_cast<size_t>(i)]);
+        CHECK(read.sound == snd::SynthSound::Vintage);
+        CHECK(read.filterChoice == want.filterChoice);
+        for (auto [a, b] : { std::pair<float, float> { read.cutoff, want.cutoff }, { read.resonance, want.resonance }, { read.envAmount, want.envAmount },
+                             { read.attack, want.attack }, { read.release, want.release }, { read.glide, want.glide } })
+            CHECK_MSG(std::abs(a - b) < 1e-3f, patches[static_cast<size_t>(i)].name << ": " << a << " vs " << b);
+        for (const auto& k : p::vintageKnobs())
+            CHECK_MSG(std::abs(read.vintage.*k.field - want.vintage.*k.field) < 2e-3f * (k.max - k.min), patches[static_cast<size_t>(i)].name << " " << k.name);
+        CHECK(read.vintage.unison == want.vintage.unison && read.vintage.mono == want.vintage.mono && read.vintage.chorus == want.vintage.chorus);
+        setParam(*proc, p::laneId(p::arpOn, 0), 1.0f);
+        proc->pump(2);
+        const Run run = play(*proc, 600);
+        CHECK(run.nonFinite == 0 && run.peak > 0.01f && run.peak <= 1.0f && run.unpaired == 0);
+        // Saved and opened again: the same panel.
+        juce::MemoryBlock state;
+        proc->getStateInformation(state);
+        auto other = makeProcessor();
+        other->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        CHECK(p::readSynthParams(other->state, 0).vintage == read.vintage);
+    }
+}

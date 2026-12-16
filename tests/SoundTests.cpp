@@ -1933,3 +1933,106 @@ TEST("sound: the BBD ensemble's three modes: wide, bounded, the bass kept, I+II 
             CHECK_MSG(swings > 30, "I+II swings " << swings);
     }
 }
+
+TEST("synth: every Vintage patch plays, stops, and is as loud as the other sounds")
+{
+    std::vector<double> regular;
+    auto measure = [](SynthParams p, bool bass, Rendered& out) {
+        SoundEngine e;
+        dryEngine(e);
+        CharacterParams c;
+        c.dirt = 0.0f;
+        e.setCharacter(c);
+        p.reverbSend = 0.0f;
+        p.level = bass ? 0.1f : 0.15f;
+        const int synth = bass ? 0 : kChordSynth;
+        e.setSynth(synth, p);
+        if (bass)
+            for (int k = 0; k < 8; ++k)
+            {
+                const int line[8] = { 36, 36, 43, 36, 41, 36, 39, 43 };
+                e.noteOn(synth, 10 + k, static_cast<float>(line[k]), k % 2 ? 0.7f : 0.95f);
+                renderInto(e, out, 0.18);
+                e.noteOff(synth, 10 + k);
+                renderInto(e, out, 0.07);
+            }
+        else
+        {
+            for (int n : { 60, 64, 67 })
+                e.noteOn(synth, n, static_cast<float>(n), 0.8f);
+            renderInto(e, out, 2.0);
+            for (int n : { 60, 64, 67 })
+                e.noteOff(synth, n);
+        }
+        renderInto(e, out, 9.0); // the longest release ends
+        return momentaryLoudness(out);
+    };
+    for (int s = 0; s < static_cast<int>(SynthSound::Count); ++s)
+    {
+        SynthParams p;
+        p.sound = static_cast<SynthSound>(s);
+        Rendered out;
+        regular.push_back(measure(p, std::string(synthCategoryName(p.sound)) == "Bass", out));
+    }
+    std::sort(regular.begin(), regular.end());
+    const double median = regular[regular.size() / 2];
+    CHECK(vintagePatches().size() >= 16);
+    for (const auto& patch : vintagePatches())
+    {
+        Rendered out;
+        const double loudness = measure(vintageSynthParams(patch), std::string(patch.kind) == "Bass", out);
+        CHECK_MSG(out.finite && out.peak < 1.0f, patch.name << " peak " << out.peak);
+        CHECK_MSG(std::abs(loudness - median) < 2.0, patch.name << " at " << loudness << " LUFS, the sounds' median " << median);
+        CHECK_MSG(out.rms(out.left.size() - 24000, out.left.size()) < 1e-3f, patch.name << " does not stop");
+    }
+}
+
+TEST("synth: the Vintage panel reaches the sound: a mono patch is one voice, its waves and filters change it")
+{
+    // On an arp's synth (the chords are always polyphonic): notes one after another, each
+    // released before the next. Mono restarts the ringing voice; otherwise tails ring on.
+    auto render = [](const SynthParams& p, int notes) {
+        SoundEngine e;
+        dryEngine(e);
+        e.setSynth(0, p);
+        Rendered out;
+        for (int n = 0; n < notes; ++n)
+        {
+            e.noteOn(0, 60 + 4 * n, static_cast<float>(60 + 4 * n), 0.8f);
+            renderInto(e, out, 0.1);
+            if (n + 1 < notes)
+                e.noteOff(0, 60 + 4 * n);
+        }
+        const int voices = e.activeSynthVoices(0); // while the released notes still ring
+        renderInto(e, out, 0.4);
+        return std::make_pair(out, voices);
+    };
+    SynthParams p;
+    p.sound = SynthSound::Vintage;
+    p.vintage.mono = true;
+    CHECK(render(p, 3).second == 1);
+    p.vintage.mono = false;
+    CHECK(render(p, 3).second > 1);
+    // A saw and a sine differ; every filter model sounds, and differently.
+    SynthParams saw = p, sine = p;
+    saw.vintage.wave1 = 0.5f;
+    sine.vintage.wave1 = -1.0f;
+    saw.cutoff = sine.cutoff = 1.0f;
+    const auto a = render(saw, 1).first, b = render(sine, 1).first;
+    double diff = 0.0;
+    for (size_t i = 12000; i < 24000; ++i)
+        diff += std::abs(a.left[i] - b.left[i]);
+    CHECK(diff > 10.0);
+    std::vector<float> levels;
+    for (int choice = 1; choice <= 8; ++choice)
+    {
+        SynthParams f = p;
+        f.filterChoice = choice;
+        f.resonance = 0.7f;
+        const auto out = render(f, 1).first;
+        CHECK_MSG(out.finite && out.peak > 0.005f && out.peak < 1.0f, "filter " << choice << " peak " << out.peak);
+        levels.push_back(out.rms(12000, 24000));
+    }
+    std::sort(levels.begin(), levels.end());
+    CHECK(levels.back() > levels.front() * 1.2f); // the models are not all the same
+}

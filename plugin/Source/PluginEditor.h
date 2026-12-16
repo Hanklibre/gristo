@@ -215,6 +215,7 @@ private:
         Knob tone[gristo::sound::kSynthToneKnobs];
         Choice filter, algo;
         int toneSound = -1; // the sound the Tone labels were last written for
+        juce::TextButton voice { "Voice" }; // opens the Vintage voice's page for this synth
     };
     void updateToneLabels(int synth);
     Choice soundKit_, fxTime_;
@@ -287,6 +288,24 @@ private:
     static constexpr int kMixerPage = kRingsPage + 1;
     static constexpr int kChartPage = kMixerPage + 1;
     static constexpr int kCirclesPage = kChartPage + 1;
+    // The Vintage voice: a whole classic panel for one synth part at a time.
+    static constexpr int kVoicePage = kCirclesPage + 1;
+    static constexpr int kVintageKnobCount = 26; // p::vintageKnobs()
+    std::array<Knob, kVintageKnobCount> vtKnobs_;
+    Knob vtCutoff_, vtReso_, vtEnv_, vtAttack_, vtRelease_, vtGlide_, vtUnison_;
+    Toggle vtSync_, vtSubSquare_, vtMono_;
+    Choice vtChorus_, vtFilter_;
+    juce::TextButton vtParts_[gristo::sound::kNumSynths], vtUse_, vtBack_ { "Back" };
+    juce::ComboBox vtPatch_;
+    int voiceSynth_ = 0, voiceReturnPage_ = 1;
+    void setupVoicePage();
+    void bindVoice(int synth);
+    void openVoice(int synth);
+    std::vector<juce::Component*> voicePageComponents();
+    void layoutVoicePage();
+    void paintVoicePage(juce::Graphics& g);
+    void updateVoicePage();
+    Knob& vtKnob(const char* id); // the panel's knob for a vintage parameter id
     // Mixer page: one strip per channel (Kit, Arp 1-3, Chords, Rings, Beads, Delay, Reverb).
     static constexpr int kMixStrips = 9;
     struct MixStrip

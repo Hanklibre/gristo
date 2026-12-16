@@ -320,6 +320,7 @@ GristoView::GristoView(GristoProcessor& proc)
     setupBeads();
     setupRings();
     setupMixer();
+    setupVoicePage();
     partSelect_[0].setToggleState(true, juce::dontSendNotification);
     showPage(kPlayPage);
 
@@ -1219,6 +1220,7 @@ void GristoView::timerCallback()
         a = next < 0.02f ? 0.0f : next;
     }
     updateModulationPanel();
+    updateVoicePage();
     if (lfoView_.isVisible())
         lfoView_.repaint();
     for (int v = 0; v < gristo::kNumVoices; ++v)
@@ -2009,6 +2011,8 @@ void GristoView::showPage(int page)
         c->setVisible(page == kRingsPage);
     for (auto* c : mixerPageComponents())
         c->setVisible(page == kMixerPage);
+    for (auto* c : voicePageComponents())
+        c->setVisible(page == kVoicePage);
     addChord_.setVisible(page == kChartPage || page == kChordsPage);
     if (page == kChordsPage)
         updateChordPageLayout(p::readEngineParams(processor_.state, processor_.modPoints).chords);
@@ -2259,6 +2263,8 @@ void GristoView::paint(juce::Graphics& g)
         g.setColour(colours::faint);
         g.drawText("SENDS", px + 14, py + 54, 60, 14, juce::Justification::centredLeft);
     }
+    else if (page_ == kVoicePage)
+        paintVoicePage(g);
     else if (page_ == kRingsPage)
     {
         drawPanel(g, { px, py, kPageW, kPageH }, "Rings  -  a resonator strummed by a part's notes, in the song's key");
@@ -2570,11 +2576,13 @@ void GristoView::resized()
             placeSmallKnob(beadsSends_[s], rx + 58 + s * 52, by + 116);
     }
 
+    layoutVoicePage();
     // Synth of the shown arp / the chords
     for (int s = 0; s < gristo::sound::kNumSynths; ++s)
     {
         auto& row = synthRows_[s];
-        row.sound.setBounds(px + 24, py + 352, 190, 30);
+        row.sound.setBounds(px + 24, py + 352, 128, 30);
+        row.voice.setBounds(px + 156, py + 352, 58, 30);
         if (row.octave != nullptr)
             row.octave->setBounds(px + 24, py + 432, 110, 24);
         row.bodyType.box.setBounds(px + 138, py + 432, 86, 24);

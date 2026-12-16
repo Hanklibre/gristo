@@ -57,6 +57,42 @@ int idCacheMissCount() { return idCacheMisses.load(std::memory_order_relaxed); }
 juce::String voiceId(const juce::String& base, int voice) { return cachedId(base, voice, -1); }
 juce::String laneId(const juce::String& base, int lane) { return cachedId(base, lane, -1); }
 juce::String slotId(const juce::String& base, int lane, int slot) { return cachedId(base, lane, slot); }
+const std::vector<VintageKnob>& vintageKnobs()
+{
+    using V = sound::VintageParams;
+    using K = VintageKnob;
+    const V d;
+    static const std::vector<VintageKnob> knobs = {
+        { "vtWave1", "Osc 1 Wave", &V::wave1, -1.0f, 1.0f, d.wave1, 0.0f, K::Wave },
+        { "vtPw", "Pulse Width", &V::pw, 0.05f, 0.95f, d.pw, 0.0f, K::Percent },
+        { "vtLevel1", "Osc 1 Level", &V::level1, 0.0f, 1.0f, d.level1, 0.0f, K::Percent },
+        { "vtWave2", "Osc 2 Wave", &V::wave2, -1.0f, 1.0f, d.wave2, 0.0f, K::Wave },
+        { "vtLevel2", "Osc 2 Level", &V::level2, 0.0f, 1.0f, d.level2, 0.0f, K::Percent },
+        { "vtInterval", "Osc 2 Interval", &V::interval, -24.0f, 24.0f, d.interval, 0.0f, K::Semitones },
+        { "vtDetune", "Osc 2 Detune", &V::detune, 0.0f, 50.0f, d.detune, 10.0f, K::Cents },
+        { "vtSub", "Sub", &V::sub, 0.0f, 1.0f, d.sub, 0.0f, K::Percent },
+        { "vtNoise", "Noise", &V::noise, 0.0f, 1.0f, d.noise, 0.0f, K::Percent },
+        { "vtSpread", "Unison Spread", &V::spread, 0.0f, 50.0f, d.spread, 12.0f, K::Cents },
+        { "vtKey", "Key Track", &V::keyTrack, 0.0f, 1.0f, d.keyTrack, 0.0f, K::Percent },
+        { "vtDrive", "Drive", &V::drive, 0.0f, 1.0f, d.drive, 0.0f, K::Percent },
+        { "vtHpf", "High-pass", &V::hpf, 0.0f, 1.0f, d.hpf, 0.0f, K::Percent },
+        { "vtFA", "Filter Attack", &V::filterAttack, 0.001f, 10.0f, d.filterAttack, 0.3f, K::Seconds },
+        { "vtFD", "Filter Decay", &V::filterDecay, 0.005f, 10.0f, d.filterDecay, 0.6f, K::Seconds },
+        { "vtFS", "Filter Sustain", &V::filterSustain, 0.0f, 1.0f, d.filterSustain, 0.0f, K::Percent },
+        { "vtFR", "Filter Release", &V::filterRelease, 0.005f, 10.0f, d.filterRelease, 0.6f, K::Seconds },
+        { "vtAD", "Amp Decay", &V::ampDecay, 0.005f, 10.0f, d.ampDecay, 0.6f, K::Seconds },
+        { "vtAS", "Amp Sustain", &V::ampSustain, 0.0f, 1.0f, d.ampSustain, 0.0f, K::Percent },
+        { "vtVibHz", "Vibrato Rate", &V::vibratoHz, 0.1f, 12.0f, d.vibratoHz, 3.0f, K::Hz },
+        { "vtVib", "Vibrato", &V::vibrato, 0.0f, 1.0f, d.vibrato, 0.0f, K::Percent },
+        { "vtPwmHz", "PWM Rate", &V::pwmHz, 0.05f, 12.0f, d.pwmHz, 1.0f, K::Hz },
+        { "vtPwm", "PWM", &V::pwm, 0.0f, 1.0f, d.pwm, 0.0f, K::Percent },
+        { "vtVel", "Velocity", &V::velocity, 0.0f, 1.0f, d.velocity, 0.0f, K::Percent },
+        { "vtAge", "Vintage", &V::vintage, 0.0f, 1.0f, d.vintage, 0.0f, K::Percent },
+        { "vtVolume", "Volume", &V::volume, 0.0f, 1.0f, d.volume, 0.0f, K::Percent },
+    };
+    return knobs;
+}
+
 juce::String sourceTargetId(int source, int slot)
 {
     return source < kNumModLanes     ? slotId(modTarget, source, slot)
@@ -104,6 +140,59 @@ juce::AudioParameterFloatAttributes amountAttributes()
             return (pct > 0 ? "+" : "") + juce::String(pct) + "%";
         })
         .withValueFromStringFunction([](const juce::String& t) { return t.getFloatValue() / 100.0f; });
+}
+
+std::unique_ptr<juce::AudioParameterBool> boolParam(const juce::String& id, const juce::String& name, bool def);
+
+// The Vintage voice's panel, per synth (see vintageKnobs()): how each value reads.
+juce::String vintageText(const VintageKnob& k, float v)
+{
+    switch (k.unit)
+    {
+        case VintageKnob::Percent: return juce::String(juce::roundToInt(v * 100.0f)) + "%";
+        case VintageKnob::Seconds: return v < 1.0f ? juce::String(juce::roundToInt(v * 1000.0f)) + " ms" : juce::String(v, 2) + " s";
+        case VintageKnob::Hz: return juce::String(v, v < 1.0f ? 2 : 1) + " Hz";
+        case VintageKnob::Cents: return juce::String(juce::roundToInt(v)) + " ct";
+        case VintageKnob::Semitones: return (v > 0.0f ? "+" : "") + juce::String(juce::roundToInt(v)) + " st";
+        case VintageKnob::Wave:
+        {
+            // The morph: sine, triangle, saw, square, and the shades between.
+            const struct { float at; const char* name; } waves[] = { { -1.0f, "Sine" }, { 0.0f, "Triangle" }, { 0.5f, "Saw" }, { 1.0f, "Square" } };
+            for (const auto& w : waves)
+                if (std::abs(v - w.at) < 0.04f)
+                    return w.name;
+            return v < 0.0f ? "Sine-tri" : v < 0.5f ? "Tri-saw" : "Saw-square";
+        }
+        case VintageKnob::Plain: break;
+    }
+    return juce::String(v, 2);
+}
+
+void appendVintageParams(juce::AudioProcessorValueTreeState::ParameterLayout& layout)
+{
+    for (int synth = 0; synth < sound::kNumSynths; ++synth)
+    {
+        const juce::String name = synth < kNumArps ? "Synth " + juce::String(synth + 1) + " Vintage " : juce::String("Chord Synth Vintage ");
+        for (const auto& k : vintageKnobs())
+        {
+            juce::NormalisableRange<float> range { k.min, k.max };
+            if (k.unit == VintageKnob::Semitones)
+                range.interval = 1.0f;
+            if (k.centre > 0.0f)
+                range.setSkewForCentre(k.centre);
+            const VintageKnob* knob = &k;
+            auto attributes = juce::AudioParameterFloatAttributes().withStringFromValueFunction([knob](float v, int) { return vintageText(*knob, v); });
+            layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { laneId(k.id, synth), kVersion }, name + k.name, range, k.def,
+                                                                   attributes));
+        }
+        const sound::VintageParams d;
+        layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID { laneId(vintageUnison, synth), kVersion }, name + "Unison", 1, 3, d.unison));
+        layout.add(boolParam(laneId(vintageSync, synth), name + "Sync", d.sync));
+        layout.add(boolParam(laneId(vintageSubSquare, synth), name + "Sub Square", d.subSquare));
+        layout.add(boolParam(laneId(vintageMono, synth), name + "Mono", d.mono));
+        layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { laneId(vintageChorus, synth), kVersion }, name + "Chorus",
+                                                                juce::StringArray { "Off", "I", "II", "I+II" }, d.chorus));
+    }
 }
 
 std::unique_ptr<juce::AudioParameterFloat> floatParam(const juce::String& id, const juce::String& name,
@@ -565,6 +654,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                                                                    amountAttributes()));
         }
     }
+    appendVintageParams(layout); // the Vintage voice's panels: last
     return layout;
 }
 
@@ -825,6 +915,13 @@ sound::SynthParams readSynthParams(const juce::AudioProcessorValueTreeState& s, 
         p.tone[static_cast<size_t>(k)] = load(s, slotId(synthTone, arp, k));
     p.filterChoice = juce::jlimit(0, 8, static_cast<int>(load(s, laneId(synthFilter, arp))));
     p.fmAlgorithm = juce::jlimit(0, 8, static_cast<int>(load(s, laneId(synthAlgo, arp))));
+    for (const auto& k : vintageKnobs())
+        p.vintage.*k.field = load(s, laneId(k.id, arp));
+    p.vintage.unison = juce::jlimit(1, 3, static_cast<int>(load(s, laneId(vintageUnison, arp))));
+    p.vintage.sync = load(s, laneId(vintageSync, arp)) > 0.5f;
+    p.vintage.subSquare = load(s, laneId(vintageSubSquare, arp)) > 0.5f;
+    p.vintage.mono = load(s, laneId(vintageMono, arp)) > 0.5f;
+    p.vintage.chorus = juce::jlimit(0, 3, static_cast<int>(load(s, laneId(vintageChorus, arp))));
     return p;
 }
 

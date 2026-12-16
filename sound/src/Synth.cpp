@@ -18,6 +18,7 @@ constexpr float kLoudnessTrim[static_cast<int>(SynthSound::Count)] = {
     1.64f, 0.60f, 0.66f, 0.65f, 0.84f, 1.16f, 2.45f, 1.95f, 1.11f, 1.38f, 0.80f, 5.13f,
     0.44f, 1.53f, 0.47f, 0.70f, 0.98f, 0.51f, 0.49f, 1.88f, 0.50f, 1.05f, 1.19f, 1.29f,
     0.65f, 1.07f, 0.72f, 0.90f, 0.61f, 1.64f, 1.70f, 0.79f, 1.11f, 1.01f,
+    1.0f, // Vintage
 };
 
 SynthPatch& analog(SynthPatch& x, float shape, float cutoffHz, float reso, FilterModel model)
@@ -363,6 +364,12 @@ const SynthPatch* buildPatches()
     { auto& x = lofi(SynthSound::ChipArp, 2, 0, 0.75f); x.lofiArp = 1; x.lofiTone = 0.85f; amp(x, 0.001f, 0.6f, 0.6f, 0.15f); }
     { auto& x = lofi(SynthSound::WaveVox, 0, 4, 11.5f / 16.0f); x.lofiVib = 0.12f; x.lofiTone = 0.9f; amp(x, 0.02f, 0.8f, 0.8f, 0.25f); x.chorus = 0.3f; }
 
+    { // Vintage: its panel at the defaults (the synth builds it from the panel as it plays).
+        SynthParams defaults;
+        defaults.sound = SynthSound::Vintage;
+        set(SynthSound::Vintage) = vintagePatch(defaults);
+    }
+
     // Each sound at about the same loudness (measured: a chord and a bass line, RMS).
     for (int i = 0; i < static_cast<int>(SynthSound::Count); ++i)
         p[i].level *= kLoudnessTrim[i];
@@ -440,6 +447,7 @@ const char* synthSoundName(SynthSound sound)
         case SynthSound::FmPluck: return "FM Pluck";
         case SynthSound::FmPad: return "FM Pad";
         case SynthSound::FmChoir: return "FM Choir";
+        case SynthSound::Vintage: return "Vintage";
         case SynthSound::Count: break;
     }
     return "";
@@ -449,6 +457,7 @@ const char* synthCategoryName(SynthSound sound)
 {
     switch (sound)
     {
+        case SynthSound::Vintage: return "Vintage";
         case SynthSound::SubBass:
         case SynthSound::AcidBass:
         case SynthSound::ReeseBass:
@@ -696,25 +705,94 @@ SynthPatch applyTone(const SynthPatch& patch, const SynthParams& params)
             break;
     }
     // The filter and the algorithm, when chosen over the design.
-    switch (params.filterChoice)
+    applyFilterChoice(x, params.filterChoice);
+    if (params.filterChoice > 0 && patch.filter == FilterModel::None && patch.cutoffHz == SynthPatch {}.cutoffHz)
+        x.cutoffHz = 4000.0f; // the unfiltered engines: a filter brought in starts open
+    if (params.fmAlgorithm > 0 && x.osc == Osc::Fm4)
+        x.fmAlg = std::clamp(params.fmAlgorithm - 1, 0, 7);
+    return x;
+}
+
+void applyFilterChoice(SynthPatch& x, int choice)
+{
+    switch (choice)
     {
         case 1: x.filter = FilterModel::Ladder; break;
         case 2: x.filter = FilterModel::Ota; break;
         case 3: case 4: case 5:
             x.filter = FilterModel::Sem;
-            x.filterMode = params.filterChoice - 3;
+            x.filterMode = choice - 3;
             break;
         case 6: x.filter = FilterModel::Diode; break;
         case 7: case 8:
             x.filter = FilterModel::Korg35;
-            x.filterMode = params.filterChoice - 7;
+            x.filterMode = choice - 7;
             break;
         default: break;
     }
-    if (params.filterChoice > 0 && patch.filter == FilterModel::None && patch.cutoffHz == SynthPatch {}.cutoffHz)
-        x.cutoffHz = 4000.0f; // the unfiltered engines: a filter brought in starts open
-    if (params.fmAlgorithm > 0 && x.osc == Osc::Fm4)
-        x.fmAlg = std::clamp(params.fmAlgorithm - 1, 0, 7);
+}
+
+bool VintageParams::operator==(const VintageParams& o) const
+{
+    return wave1 == o.wave1 && pw == o.pw && level1 == o.level1 && volume == o.volume && wave2 == o.wave2 && level2 == o.level2 && interval == o.interval && detune == o.detune
+           && sync == o.sync && sub == o.sub && subSquare == o.subSquare && noise == o.noise && unison == o.unison && spread == o.spread
+           && keyTrack == o.keyTrack && drive == o.drive && hpf == o.hpf && filterAttack == o.filterAttack && filterDecay == o.filterDecay
+           && filterSustain == o.filterSustain && filterRelease == o.filterRelease && ampDecay == o.ampDecay && ampSustain == o.ampSustain
+           && vibratoHz == o.vibratoHz && vibrato == o.vibrato && pwmHz == o.pwmHz && pwm == o.pwm && velocity == o.velocity
+           && vintage == o.vintage && chorus == o.chorus && mono == o.mono;
+}
+
+SynthPatch vintagePatch(const SynthParams& params)
+{
+    // The panel's values as they are. Cutoff, Resonance, Env, Attack and Release are the
+    // synth's own knobs, read around fixed centres so they span their whole range: the
+    // cutoff 40 Hz .. 900 Hz (at noon) .. 16 kHz, the resonance 0..1 straight, the filter
+    // envelope 0 .. 4 (noon) .. 8 octaves, the attack 1 ms .. 10 ms .. 6 s, the release
+    // 10 ms .. 300 ms .. 8 s.
+    const VintageParams& v = params.vintage;
+    auto unit = [](float x) { return std::clamp(x, 0.0f, 1.0f); };
+    SynthPatch x;
+    x.osc = Osc::Analog;
+    x.shape1 = std::clamp(v.wave1, -1.0f, 1.0f);
+    x.pw = std::clamp(v.pw, 0.05f, 0.95f);
+    x.osc1 = unit(v.level1);
+    x.shape2 = std::clamp(v.wave2, -1.0f, 1.0f);
+    x.osc2 = unit(v.level2);
+    x.interval = std::clamp(v.interval, -24.0f, 24.0f);
+    x.detune2 = std::clamp(v.detune, -50.0f, 50.0f);
+    x.sync = v.sync;
+    x.sub = unit(v.sub);
+    x.subSquare = v.subSquare;
+    x.noise = unit(v.noise);
+    x.unison = std::clamp(v.unison, 1, 3);
+    x.spread = std::clamp(v.spread, 0.0f, 50.0f);
+    x.filter = FilterModel::Ladder;
+    applyFilterChoice(x, params.filterChoice);
+    x.cutoffHz = 900.0f;
+    x.resonance = 0.5f;
+    x.envOctaves = 4.0f;
+    x.keyTrack = unit(v.keyTrack);
+    x.drive = 1.0f + 5.0f * unit(v.drive) * unit(v.drive);
+    x.hpHz = 15.0f * std::exp2(6.0f * unit(v.hpf));
+    x.fa = std::max(0.001f, v.filterAttack);
+    x.fd = std::max(0.005f, v.filterDecay);
+    x.fs = unit(v.filterSustain);
+    x.fr = std::max(0.005f, v.filterRelease);
+    x.a = 0.01f;
+    x.d = std::max(0.005f, v.ampDecay);
+    x.s = unit(v.ampSustain);
+    x.r = 0.3f;
+    x.vibratoHz = std::clamp(v.vibratoHz, 0.1f, 12.0f);
+    x.vibratoSemis = 0.5f * unit(v.vibrato);
+    x.pwmHz = std::clamp(v.pwmHz, 0.05f, 12.0f);
+    x.pwmDepth = unit(v.pwm);
+    x.velocityToFilter = unit(v.velocity);
+    x.driftCents = 8.0f * unit(v.vintage);
+    x.freePhase = x.unison > 1 || v.vintage > 0.3f;
+    x.chorusMode = std::clamp(v.chorus, 0, 3);
+    x.chorus = x.chorusMode > 0 ? 1.0f : 0.0f;
+    x.mono = v.mono;
+    x.level = kVintageLevel * 2.86f * unit(v.volume); // 0.35: the other sounds' level
     return x;
 }
 
@@ -1428,7 +1506,11 @@ float SynthVoice::filter(float x)
             const float y = sem_.tick(x * 0.5f * drive, g_, reso_, patch_.filterMode) * 2.0f / std::sqrt(drive);
             return 1.5f * dsp::fastTanh(y * (1.0f / 1.5f));
         }
-        case FilterModel::Diode: return diode_.tick(x * 0.5f * drive, g_, reso_) * 2.0f / std::sqrt(drive);
+        case FilterModel::Diode: // as the K35: past the diodes' own limit, rounded off
+        {
+            const float y = diode_.tick(x * 0.5f * drive, g_, reso_) * 2.0f / std::sqrt(drive);
+            return 1.6f * dsp::fastTanh(y * (1.0f / 1.6f));
+        }
         case FilterModel::Korg35: // the diodes hold the peak in, softly; past them it is rounded off
         {
             const float y = korg35_.tick(x * 0.5f * drive, g_, reso_, patch_.filterMode == 1) * 2.0f / std::sqrt(drive);
@@ -1525,9 +1607,10 @@ void Synth::setParams(const SynthParams& params)
     }
     const bool retone = started_ && params.sound == previous.sound
                         && (params.tone != previous.tone || params.filterChoice != previous.filterChoice
-                            || params.fmAlgorithm != previous.fmAlgorithm);
+                            || params.fmAlgorithm != previous.fmAlgorithm
+                            || (params.sound == SynthSound::Vintage && params.vintage != previous.vintage));
     if (!started_ || params.sound != previous.sound || retone)
-        patch_ = applyTone(synthPatch(params_.sound), params_);
+        patch_ = params_.sound == SynthSound::Vintage ? vintagePatch(params_) : applyTone(synthPatch(params_.sound), params_);
     if (retone) // the sounding notes follow the knobs
         for (auto& v : voices_)
             if (v.active())

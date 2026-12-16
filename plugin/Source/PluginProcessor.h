@@ -187,6 +187,9 @@ public:
     // Plays a chord (a cell code) on the chords' sound to try it (message thread): it
     // sounds until auditionRelease(), and at least about a second.
     void auditionChord(int cellCode);
+    // Loads one of the Vintage voice's ready-made patches (sound::vintagePatches()) into a
+    // synth's parameters, the sound switched to Vintage. Message thread.
+    void loadVintagePatch(int synth, int patch);
     void auditionRelease();
     // A whole progression, chord after chord at the tempo, while stopped (cell, beats).
     void auditionSequence(const std::vector<std::pair<int, int>>& chords);

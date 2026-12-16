@@ -237,6 +237,25 @@ inline const juce::String lfoDejaVu = "lfoDejaVu";
 inline const juce::String lfoLength = "lfoLen";
 inline const juce::String lfoTarget = "lfoTgt";
 inline const juce::String lfoAmount = "lfoAmt";
+
+// The Vintage voice's panel, per synth (laneId(id, synth)): every value as it is.
+// Its Cutoff, Resonance, Env, Attack, Release, Glide and filter model are the synth's
+// own parameters (synthCutoff...), shared with the Sound panel and the lanes.
+struct VintageKnob
+{
+    const char* id;
+    const char* name;
+    float sound::VintageParams::*field;
+    float min, max, def;
+    float centre; // > 0: the value at the knob's middle (times, rates)
+    enum Unit { Plain, Percent, Wave, Seconds, Hz, Cents, Semitones } unit;
+};
+const std::vector<VintageKnob>& vintageKnobs();
+inline const juce::String vintageUnison = "vtUnison";
+inline const juce::String vintageSync = "vtSync";
+inline const juce::String vintageSubSquare = "vtSubSq";
+inline const juce::String vintageMono = "vtMono";
+inline const juce::String vintageChorus = "vtChorus";
 inline const juce::String voiceLock = "lock";        // per drum: keeps its groove (plays its ring)
 inline const juce::String chordProgBeats = "chProgBeats"; // per slot: its length in quarters, 0 = the chord length
 constexpr int kLegacyProgressionSlots = 8; // the first eight slots sit where they always did in the layout

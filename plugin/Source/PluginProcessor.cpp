@@ -1443,6 +1443,37 @@ namespace {
 bool isRouteParameter(const juce::String& id) { return id.startsWith(p::modTarget) || id.startsWith(p::macroTarget) || id.startsWith(p::lfoTarget); }
 } // namespace
 
+void GristoProcessor::loadVintagePatch(int synth, int patch)
+{
+    const auto& patches = gristo::sound::vintagePatches();
+    if (synth < 0 || synth >= gristo::sound::kNumSynths || patch < 0 || patch >= static_cast<int>(patches.size()))
+        return;
+    const auto& v = patches[static_cast<size_t>(patch)];
+    auto set = [this](const juce::String& id, float value) {
+        if (auto* param = state.getParameter(id))
+        {
+            param->beginChangeGesture();
+            param->setValueNotifyingHost(param->convertTo0to1(value));
+            param->endChangeGesture();
+        }
+    };
+    set(p::laneId(p::synthSound, synth), static_cast<float>(gristo::sound::SynthSound::Vintage));
+    set(p::laneId(p::synthCutoff, synth), v.cutoff);
+    set(p::laneId(p::synthResonance, synth), v.resonance);
+    set(p::laneId(p::synthEnv, synth), v.env);
+    set(p::laneId(p::synthAttack, synth), v.attack);
+    set(p::laneId(p::synthRelease, synth), v.release);
+    set(p::laneId(p::synthGlide, synth), v.glide);
+    set(p::laneId(p::synthFilter, synth), static_cast<float>(v.filter));
+    for (const auto& k : p::vintageKnobs())
+        set(p::laneId(k.id, synth), v.panel.*k.field);
+    set(p::laneId(p::vintageUnison, synth), static_cast<float>(v.panel.unison));
+    set(p::laneId(p::vintageSync, synth), v.panel.sync ? 1.0f : 0.0f);
+    set(p::laneId(p::vintageSubSquare, synth), v.panel.subSquare ? 1.0f : 0.0f);
+    set(p::laneId(p::vintageMono, synth), v.panel.mono ? 1.0f : 0.0f);
+    set(p::laneId(p::vintageChorus, synth), static_cast<float>(v.panel.chorus));
+}
+
 void GristoProcessor::auditionChord(int cellCode)
 {
     sequenceCount_.store(0);
