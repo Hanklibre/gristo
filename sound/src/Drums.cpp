@@ -173,7 +173,7 @@ float engineGain(E e)
         case E::AcousticSnare: return 0.5f;
         case E::CrackSnare: return 0.8f;
         case E::Clap: return 1.0f;
-        case E::Hat808: return 1.3f;
+        case E::Hat808: return 1.06f;
         case E::Hat909: return 0.9f;
         case E::Cymbal: return 3.2f;
         case E::Tom: return 0.45f;
@@ -185,6 +185,7 @@ float engineGain(E e)
 }
 
 float semis(float s) { return std::exp2(s / 12.0f); }
+constexpr float kMetal808Gain = 3.0f;
 float diode(float x) { return x >= 0.0f ? x : 0.7f * (2.0f * x) / (1.0f + std::abs(2.0f * x)); }
 
 } // namespace
@@ -444,16 +445,30 @@ void DrumVoice::trigger(const DrumSpec& s, float velocity, float alive, int filt
         case E::Hat808:
         case E::Hat909: // Plaits HiHat: metallic noise, a band-pass, a VCA, a high-pass
         {
-            static const float ratios[6] = { 1.0f, 1.304f, 1.466f, 1.787f, 1.932f, 2.536f };
-            for (int i = 0; i < 6; ++i)
-                freqs_[i] = std::min(2.0f * f0 * ratios[i], 0.499f);
             coef_[0] = d48(1.0f - 0.003f * semis(-decay * 84.0f));
             coef_[1] = d48(1.0f - 0.0025f * semis(-decay * 36.0f));
             env_[0] = (1.5f + 0.5f * (1.0f - decay)) * (0.3f + 0.7f * acc);
-            const float c = std::min(150.0f * semis(tone * 72.0f), 16000.0f) / sr;
             const bool is808 = spec_.engine == E::Hat808;
-            colour_.set(c, is808 ? 3.0f + 3.0f * tone : 1.0f);
-            hp_.set(c, 0.5f);
+            if (is808)
+            {
+                // The TR-808's own metal: six Schmitt-trigger square oscillators at the
+                // frequencies measured on the circuit (Werner, Abel & Smith, "The TR-808
+                // cymbal: a physically-informed, circuit-bendable, digital model", ICMC
+                // 2014), tuned together. Their dense inharmonic overtones go through the
+                // hat's band-pass (about 7.1 kHz in the machine), its VCA, then a high-pass.
+                static const float hz[6] = { 205.3f, 304.4f, 369.6f, 522.7f, 540.0f, 800.0f };
+                for (int i = 0; i < 6; ++i)
+                    freqs_[i] = std::min(hz[i] * spec_.hz / 400.0f / sr, 0.45f);
+                const float centre = std::min(180.0f * semis(tone * 72.0f), sr * 0.42f); // the kits' 0.88: 7 kHz
+                colour_.set(centre / sr, 1.6f + 1.4f * tone);
+                hp_.set(std::min(centre * 0.8f, sr * 0.4f) / sr, 0.6f);
+            }
+            else
+            {
+                const float c = std::min(150.0f * semis(tone * 72.0f), 16000.0f) / sr;
+                colour_.set(c, 1.0f);
+                hp_.set(c, 0.5f);
+            }
             if (!is808) // ring-modulated pairs (909-ish)
             {
                 const float ratio = f0 / (0.01f + f0);
@@ -740,13 +755,17 @@ float DrumVoice::render()
             float metal = 0.0f;
             if (spec_.engine == E::Hat808)
             {
+                // Band-limited: the analog squares don't alias, and at these low
+                // fundamentals naive ones would fold back right into the hat's band.
                 for (int i = 0; i < 6; ++i)
                 {
+                    metal += dsp::squareBlep(phase_[i], freqs_[i], 0.5f);
                     phase_[i] += freqs_[i];
                     phase_[i] -= std::floor(phase_[i]);
-                    metal += phase_[i] < 0.5f ? 1.0f : 0.0f;
                 }
-                metal = 0.33f * metal - 1.0f;
+                // The band-pass keeps only the squares' high overtones; the machine
+                // amplifies them back up into its VCA.
+                metal *= kMetal808Gain / 6.0f;
             }
             else
                 for (int pair = 0; pair < 3; ++pair)

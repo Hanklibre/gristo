@@ -2154,3 +2154,32 @@ TEST("sound: Space at rest changes nothing, and stays bounded with everything yi
     CHECK(spaced.rms(0, spaced.left.size()) <= plain.rms(0, plain.left.size()) * 1.01f);
     CHECK(spaced.rms(0, spaced.left.size()) > plain.rms(0, plain.left.size()) * 0.3f);
 }
+
+TEST("sound: the 808 hat is the machine's metal: its energy in the 808's band, nothing folded back")
+{
+    // Six square oscillators at 205-800 Hz, band-passed around 7 kHz: the hit lives up
+    // there, well over its low overtones, and band-limited squares leave the very top clean.
+    SoundEngine e;
+    dryEngine(e);
+    CharacterParams c;
+    c.dirt = 0.0f;
+    c.alive = 0.0f;
+    e.setCharacter(c);
+    KitParams kit;
+    kit.kit = Kit::Eight08;
+    kit.reverbSend = 0.0f;
+    e.setKit(kit);
+    e.triggerDrum(2, 0.9f);
+    Rendered out;
+    renderInto(e, out, 0.1);
+    auto band = [&](double from, double to) {
+        double sum = 0.0;
+        int n = 0;
+        for (double hz = from; hz <= to; hz += 50.0, ++n)
+            sum += std::pow(10.0, toneDb(out.left, hz) / 10.0);
+        return 10.0 * std::log10(sum / n + 1e-30); // per Hz: the bands differ in width
+    };
+    const double metal = band(6000.0, 8500.0), low = band(1000.0, 3000.0), top = band(19000.0, 23500.0);
+    CHECK_MSG(metal - low > 15.0, "808 hat: its band only " << metal - low << " dB over 1-3 kHz");
+    CHECK_MSG(metal - top > 12.0, "808 hat: the top (aliasing) only " << metal - top << " dB under its band");
+}
