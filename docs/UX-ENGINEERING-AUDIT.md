@@ -115,5 +115,17 @@ Round of 2 Dec 2026 (user feedback: sounds, macros, clutter):
   headroom against the drums (the mix used to sit on the output clipper); tests pin
   both.
 
+Round of 16 Dec 2026 (Vintage voice, Yield, 808 metal):
+
+- UX 9 (one home per control): the Vintage panel is a page of its own, opened from the
+  part's Voice button; its shared knobs (cutoff, envelope, glide) are the same
+  parameters as on the Sound panel, not copies. Yield lives on the Mixer with the
+  other per-channel controls, and its meters sit right under its knobs.
+- UX 13 (visibility): Yield shows what it does, band by band, while it does it.
+- Naming: the mixer feature is "Yield", not "Space", which is already the reverb
+  macro on the main page.
+- Engineering: Yield is header-only real-time code (no allocation, fixed bands,
+  cuts updated every 16 samples) and costs nothing while every Yield is at 0.
+
 Still open: the tablet layout (5), juxtaposing two patterns side by side (UX 14), host
 sync status at a glance (UX 6), splitting `paint` and `resized` by page.

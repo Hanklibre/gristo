@@ -80,6 +80,39 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
   arps), the arps on channels 1, 2 and 4 (3 is the chords) with an Out Shift each, plus the built-in
   sounds, so it makes sound straight away.
 
+### The Vintage voice, Yield, and the 808's own metal
+
+* **Vintage**, a new sound for any part (first in the sound menu; the **Voice** button
+  beside a part's sound opens its panel): two oscillators with continuous wave shapes
+  (sine to triangle to saw to square), pulse width and PWM, sync, a sub (square or
+  sine), noise, up to three unison voices, and the drift and slop of old hardware
+  (Vintage). Filter and amp envelopes of their own, key tracking, drive, a high-pass,
+  vibrato, mono with glide, and the Juno-style **ensemble**: I, II and I+II, two
+  bucket-brigade taps swept in opposite directions with the clock's own darkening.
+* **Eight analog filter modes** to choose from: the transistor ladder, the OTA, the
+  SEM's low-, band- and high-pass, plus the **diode ladder** (the squelchy, unbalanced one of acid lines),
+  and the **Korg-35** low- and high-pass (the screaming Sallen-Key of the MS-20).
+  All are zero-delay-feedback models with their non-linearities in the loop, so
+  they self-oscillate in tune and growl when driven.
+* **18 patches** to start from (basses, leads, pads, brass, keys, wind), all matched
+  in loudness.
+* **Yield**, on the mixer: every channel (the kit, the arps, the chords, Rings) can
+  make room for the others. A sixteen-band dynamic EQ on each channel listens to the
+  sum of all the *other* channels and pulls a band down where they outweigh it, so
+  the bass steps out of the kick's way for the length of the hit and the pad clears
+  the lead's frequencies, while whatever dominates a band keeps it. Yield sets how
+  much each channel gives way (0: it stands its ground); Depth and Speed are shared.
+  Bars under each knob show the cuts. No latency; off until you turn it up.
+* **808 hats** on the machine's own six square oscillators (205-800 Hz), band-passed
+  around 7 kHz into its lopsided VCA. Denser and more metallic, without aliasing.
+
+The filters and the ensemble are written from published analyses, not ported code:
+Huovilainen's and D'Angelo & Valimaki's ladder papers, Zavalishin's *The Art of VA
+Filter Design* (zero-delay feedback, the diode ladder), Pirkle's Korg-35 analysis,
+and the measured Juno-60 chorus timings. The 808 oscillator frequencies are from
+Werner, Abel & Smith, "The TR-808 cymbal: a physically-informed, circuit-bendable,
+digital model" (ICMC 2014). Yield's bells are Andrew Simper's state-variable filter.
+
 ### Three LFOs
 
 * **LFO 1-3**, tabs beside the four lanes: Sine, Triangle, Ramp up, Ramp down, Square,
