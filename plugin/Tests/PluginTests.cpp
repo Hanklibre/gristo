@@ -1377,6 +1377,32 @@ TEST("plugin: a Vintage patch loads into a part's parameters and plays; the pane
     }
 }
 
+TEST("plugin: editing the Vintage panel on another sound makes the part play it, carried over from that sound")
+{
+    namespace snd = gristo::sound;
+    auto proc = makeProcessor();
+    const int chords = snd::kChordSynth;
+    setParam(*proc, p::laneId(p::synthSound, chords), static_cast<float>(snd::SynthSound::PolyStrings));
+    proc->pump(2);
+    CHECK(proc->adoptVintageVoice(chords) == 1);
+    proc->pump(2);
+    const snd::SynthParams read = p::readSynthParams(proc->state, chords);
+    CHECK(read.sound == snd::SynthSound::Vintage);
+    snd::SynthParams poly;
+    poly.sound = snd::SynthSound::PolyStrings;
+    snd::VintagePatch want;
+    CHECK(snd::vintageFromSound(poly, want));
+    CHECK(read.vintage.unison == want.panel.unison && read.vintage.chorus == want.panel.chorus);
+    CHECK(std::abs(read.vintage.interval - want.panel.interval) < 0.01f);
+    CHECK(read.filterChoice == want.filter);
+    CHECK(proc->adoptVintageVoice(chords) == 0); // already playing it: nothing changes
+    // A sound the panel can't express: switched, the panel as it was.
+    setParam(*proc, p::laneId(p::synthSound, 0), static_cast<float>(snd::SynthSound::FmRhodes));
+    proc->pump(2);
+    CHECK(proc->adoptVintageVoice(0) == 2);
+    CHECK(p::readSynthParams(proc->state, 0).sound == snd::SynthSound::Vintage);
+}
+
 TEST("plugin: Space's knobs reach the mixer, its cuts reach the display, and it all plays")
 {
     namespace snd = gristo::sound;

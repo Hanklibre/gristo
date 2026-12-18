@@ -166,6 +166,11 @@ struct VintagePatch
 const std::vector<VintagePatch>& vintagePatches();
 // A patch as the synth plays it (for tests and auditions).
 SynthParams vintageSynthParams(const VintagePatch& patch);
+// The Vintage panel closest to what a part plays now, when its sound is one of the
+// analog ones (oscillators, filter, envelopes and the part's own knobs carried over), so
+// opening the panel on, say, Poly Strings starts from Poly Strings. False for sounds the
+// panel can't express (FM, phase distortion, organs...).
+bool vintageFromSound(const SynthParams& params, VintagePatch& out);
 
 struct FxParams
 {

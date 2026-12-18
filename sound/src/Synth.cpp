@@ -796,6 +796,74 @@ SynthPatch vintagePatch(const SynthParams& params)
     return x;
 }
 
+bool vintageFromSound(const SynthParams& params, VintagePatch& out)
+{
+    if (params.sound == SynthSound::Vintage)
+        return false;
+    const SynthPatch x = applyTone(synthPatch(params.sound), params);
+    if (x.osc != Osc::Analog)
+        return false;
+    // vintagePatch() read backwards: each panel value from what the sound does.
+    auto unit = [](float v) { return std::clamp(v, 0.0f, 1.0f); };
+    auto fromLog3 = [](float v, float lo, float mid, float hi) { // the inverse of the panel's three-point log knobs
+        v = std::clamp(v, lo, hi);
+        return v < mid ? 0.5f * std::log(v / lo) / std::log(mid / lo) : 0.5f + 0.5f * std::log(v / mid) / std::log(hi / mid);
+    };
+    VintageParams& v = out.panel;
+    v = VintageParams {};
+    v.wave1 = x.shape1;
+    v.pw = x.pw;
+    v.level1 = x.osc1;
+    v.wave2 = x.shape2;
+    v.level2 = x.osc2;
+    v.interval = x.interval;
+    v.detune = x.detune2;
+    v.sync = x.sync;
+    v.sub = x.sub;
+    v.subSquare = x.subSquare;
+    v.noise = x.noise;
+    v.unison = std::clamp(x.unison, 1, 3);
+    v.spread = x.spread;
+    v.keyTrack = unit(x.keyTrack);
+    v.drive = std::sqrt(unit((x.drive - 1.0f) / 5.0f));
+    v.hpf = unit(std::log2(std::max(x.hpHz, 15.0f) / 15.0f) / 6.0f);
+    v.filterAttack = x.fa;
+    v.filterDecay = x.fd;
+    v.filterSustain = x.fs;
+    v.filterRelease = x.fr;
+    v.ampDecay = x.d;
+    v.ampSustain = x.s;
+    v.vibratoHz = std::max(x.vibratoHz, 0.1f);
+    v.vibrato = unit(x.vibratoSemis / 0.5f);
+    v.pwmHz = x.pwmHz;
+    v.pwm = x.pwmDepth;
+    v.velocity = unit(x.velocityToFilter);
+    v.vintage = unit(x.driftCents / 8.0f);
+    // Gristo's own smooth chorus has no switch on the panel: the ensemble nearest it.
+    v.chorus = x.chorusMode > 0 ? x.chorusMode : x.chorus > 0.6f ? 3 : x.chorus > 0.15f ? 1 : 0;
+    v.mono = x.mono;
+    // The sounds are levelled with their trims; the panel's 0.35 is "as loud as them".
+    v.volume = std::clamp(0.35f * x.level, 0.05f, 1.0f); // x.level carries the trim
+    out.name = synthSoundName(params.sound);
+    out.kind = synthCategoryName(params.sound);
+    out.cutoff = fromLog3(x.cutoffHz, 40.0f, 900.0f, 16000.0f);
+    out.resonance = unit(x.resonance);
+    out.env = unit(x.envOctaves / 8.0f);
+    out.attack = fromLog3(x.a, 0.001f, 0.01f, 6.0f);
+    out.release = fromLog3(x.r, 0.01f, 0.3f, 8.0f);
+    out.glide = params.glide;
+    switch (x.filter)
+    {
+        case FilterModel::Ladder: out.filter = 1; break;
+        case FilterModel::Ota: out.filter = 2; break;
+        case FilterModel::Sem: out.filter = 3 + std::clamp(x.filterMode, 0, 2); break;
+        case FilterModel::Diode: out.filter = 6; break;
+        case FilterModel::Korg35: out.filter = 7 + std::clamp(x.filterMode, 0, 1); break;
+        default: out.filter = 2; break;
+    }
+    return true;
+}
+
 // ---------------------------------------------------------------------------------
 // Phase distortion, after the PHASE engine of Felucca-Engines
 // (Copyright (C) 2026 Leo Kuroshita, Hügelton Instruments; MIT licence): its eight

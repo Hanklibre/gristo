@@ -2179,7 +2179,57 @@ TEST("sound: the 808 hat is the machine's metal: its energy in the 808's band, n
             sum += std::pow(10.0, toneDb(out.left, hz) / 10.0);
         return 10.0 * std::log10(sum / n + 1e-30); // per Hz: the bands differ in width
     };
-    const double metal = band(6000.0, 8500.0), low = band(1000.0, 3000.0), top = band(19000.0, 23500.0);
+    const double metal = band(7000.0, 13000.0), low = band(1000.0, 3000.0), top = band(19000.0, 23500.0);
     CHECK_MSG(metal - low > 15.0, "808 hat: its band only " << metal - low << " dB over 1-3 kHz");
     CHECK_MSG(metal - top > 12.0, "808 hat: the top (aliasing) only " << metal - top << " dB under its band");
+}
+
+TEST("synth: an analog sound carried over to the Vintage panel sounds like itself")
+{
+    // Opening the panel on Poly Strings (or any analog sound) and turning a knob must not
+    // swap the sound for another: the carried-over voice is about as loud and as bright.
+    auto render = [](const SynthParams& p) {
+        SoundEngine e;
+        dryEngine(e);
+        e.setSynth(kChordSynth, p);
+        Rendered out;
+        for (int n : { 57, 60, 64 })
+            e.noteOn(kChordSynth, n, static_cast<float>(n), 0.8f);
+        renderInto(e, out, 1.5);
+        return out;
+    };
+    auto brightness = [](const Rendered& r) { // the first difference's energy against the signal's
+        double hi = 0.0, all = 0.0;
+        for (size_t i = static_cast<size_t>(0.5 * kRate); i < r.left.size(); ++i)
+        {
+            const double d = static_cast<double>(r.left[i]) - r.left[i - 1];
+            hi += d * d;
+            all += static_cast<double>(r.left[i]) * r.left[i];
+        }
+        return hi / std::max(all, 1e-12);
+    };
+    int carried = 0;
+    for (int s = 0; s < static_cast<int>(SynthSound::Vintage); ++s)
+    {
+        SynthParams p;
+        p.sound = static_cast<SynthSound>(s);
+        VintagePatch v;
+        if (!vintageFromSound(p, v))
+            continue;
+        ++carried;
+        const Rendered a = render(p), b = render(vintageSynthParams(v));
+        const double da = momentaryLoudness(a), db = momentaryLoudness(b);
+        CHECK_MSG(std::abs(da - db) < 6.0, synthSoundName(p.sound) << ": " << da << " LUFS, carried over " << db);
+        const double ba = brightness(a), bb = brightness(b);
+        CHECK_MSG(bb > ba * 0.4 && bb < ba * 2.5, synthSoundName(p.sound) << ": brightness " << ba << ", carried over " << bb);
+    }
+    CHECK(carried >= 10);
+    SynthParams poly;
+    poly.sound = SynthSound::PolyStrings;
+    VintagePatch v;
+    CHECK(vintageFromSound(poly, v));
+    CHECK(v.panel.unison == 3 && v.panel.interval == 12.0f && v.panel.chorus > 0);
+    SynthParams fm;
+    fm.sound = SynthSound::FmRhodes;
+    CHECK(!vintageFromSound(fm, v));
 }

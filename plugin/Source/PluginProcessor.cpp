@@ -1707,7 +1707,34 @@ void GristoProcessor::loadVintagePatch(int synth, int patch)
     const auto& patches = gristo::sound::vintagePatches();
     if (synth < 0 || synth >= gristo::sound::kNumSynths || patch < 0 || patch >= static_cast<int>(patches.size()))
         return;
-    const auto& v = patches[static_cast<size_t>(patch)];
+    applyVintagePatch(synth, patches[static_cast<size_t>(patch)]);
+}
+
+int GristoProcessor::adoptVintageVoice(int synth)
+{
+    if (synth < 0 || synth >= gristo::sound::kNumSynths)
+        return 0;
+    const auto params = p::readSynthParams(state, synth);
+    if (params.sound == gristo::sound::SynthSound::Vintage)
+        return 0;
+    gristo::sound::VintagePatch from;
+    if (gristo::sound::vintageFromSound(params, from))
+    {
+        applyVintagePatch(synth, from);
+        return 1;
+    }
+    // A sound the panel can't express: the voice as its panel was left.
+    if (auto* param = state.getParameter(p::laneId(p::synthSound, synth)))
+    {
+        param->beginChangeGesture();
+        param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(gristo::sound::SynthSound::Vintage)));
+        param->endChangeGesture();
+    }
+    return 2;
+}
+
+void GristoProcessor::applyVintagePatch(int synth, const gristo::sound::VintagePatch& v)
+{
     auto set = [this](const juce::String& id, float value) {
         if (auto* param = state.getParameter(id))
         {

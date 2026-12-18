@@ -197,6 +197,11 @@ public:
     // Loads one of the Vintage voice's ready-made patches (sound::vintagePatches()) into a
     // synth's parameters, the sound switched to Vintage. Message thread.
     void loadVintagePatch(int synth, int patch);
+    void applyVintagePatch(int synth, const gristo::sound::VintagePatch& patch);
+    // A part about to be edited on the Vintage panel while it plays another sound: it
+    // switches to the Vintage voice, starting from that sound when the panel can express
+    // it. 0 already Vintage, 1 carried over, 2 switched to the panel as it was.
+    int adoptVintageVoice(int synth);
     void auditionRelease();
     // A whole progression, chord after chord at the tempo, while stopped (cell, beats).
     void auditionSequence(const std::vector<std::pair<int, int>>& chords);

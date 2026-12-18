@@ -314,6 +314,15 @@ private:
     int voiceSynth_ = 0, voiceReturnPage_ = 1;
     void setupVoicePage();
     void bindVoice(int synth);
+    // The panel's controls, pressed while their part plays another sound: the part takes
+    // the Vintage voice first (see GristoProcessor::adoptVintageVoice).
+    struct AdoptOnPress : juce::MouseListener
+    {
+        std::function<void()> onPress;
+        void mouseDown(const juce::MouseEvent&) override { if (onPress) onPress(); }
+    };
+    AdoptOnPress adoptOnPress_;
+    void adoptVoiceForEdit();
     void openVoice(int synth);
     std::vector<juce::Component*> voicePageComponents();
     void layoutVoicePage();

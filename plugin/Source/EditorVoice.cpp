@@ -129,16 +129,35 @@ void GristoView::setupVoicePage()
         addChildComponent(vtPatch_);
         setHelp(vtPatch_, "Patches", "Ready-made vintage sounds: basses, leads, pads, brass, keys. Loading one sets every knob on this page; then shape it.");
     }
-    vtUse_.onClick = [this] {
-        setParameter(p::laneId(p::synthSound, voiceSynth_), static_cast<float>(gristo::sound::SynthSound::Vintage));
-    };
+    vtUse_.onClick = [this] { adoptVoiceForEdit(); };
     addChildComponent(vtUse_);
-    setHelp(vtUse_, "Play the Vintage voice", "This part plays another sound now: switch it to the Vintage voice, as set on this page.");
+    setHelp(vtUse_, "Play the Vintage voice", "This part plays another sound now. Press here, or turn any knob on this page, and it plays the Vintage voice, set up from that sound when it is an analog one.");
     vtBack_.onClick = [this] { showPage(voiceReturnPage_); };
     addChildComponent(vtBack_);
     setHelp(vtBack_, "Back", "Back to the part's page.");
     for (auto* c : voicePageComponents())
         c->setVisible(false);
+    adoptOnPress_.onPress = [this] { adoptVoiceForEdit(); };
+    for (auto* c : voicePageComponents())
+        if (c != &vtPatch_ && c != &vtUse_ && c != &vtBack_ && dynamic_cast<juce::Label*>(c) == nullptr
+            && std::none_of(std::begin(vtParts_), std::end(vtParts_), [c](const juce::TextButton& b) { return &b == c; }))
+            c->addMouseListener(&adoptOnPress_, true);
+}
+
+void GristoView::adoptVoiceForEdit()
+{
+    const int sound = juce::roundToInt(processor_.state.getRawParameterValue(p::laneId(p::synthSound, voiceSynth_))->load());
+    if (sound == static_cast<int>(gristo::sound::SynthSound::Vintage))
+        return;
+    const juce::String was = gristo::sound::synthSoundName(static_cast<gristo::sound::SynthSound>(sound));
+    const int how = processor_.adoptVintageVoice(voiceSynth_);
+    if (how == 1)
+        showMessage("Vintage voice", juce::String(kPartNames[voiceSynth_]) + " now plays the Vintage voice, set up from " + was
+                                         + ": every knob here edits what you hear.");
+    else if (how == 2)
+        showMessage("Vintage voice", juce::String(kPartNames[voiceSynth_]) + " now plays the Vintage voice. " + was
+                                         + " is built another way (FM, organ, phase...), so the panel starts from where it was left.");
+    updateVoicePage();
 }
 
 void GristoView::openVoice(int synth)
@@ -237,7 +256,7 @@ void GristoView::updateVoicePage()
     vtUse_.setVisible(!vintage);
     if (!vintage)
         vtUse_.setButtonText(juce::String(kPartNames[voiceSynth_]) + " plays " + gristo::sound::synthSoundName(static_cast<gristo::sound::SynthSound>(sound))
-                             + ": play this voice");
+                             + ": turn any knob to edit it here");
     // What doesn't apply is dimmed: the pulse width away from square, the spread without unison.
     const float w1 = static_cast<float>(vtKnob("vtWave1").slider.getValue()), w2 = static_cast<float>(vtKnob("vtWave2").slider.getValue());
     const bool pulse = w1 > 0.6f || (w2 > 0.6f && vtKnob("vtLevel2").slider.getValue() > 0.01);
