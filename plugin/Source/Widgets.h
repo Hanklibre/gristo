@@ -620,6 +620,8 @@ public:
     void setLane(int lane);
     int lane() const { return lane_; }
     void applyShape(gristo::ModShape shape);
+    // The shapes, one submenu per group; item ids are the shape + 1.
+    static juce::PopupMenu shapeMenu();
 
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;

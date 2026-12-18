@@ -1099,8 +1099,29 @@ juce::Rectangle<float> LaneEditor::drawArea() const
     return getLocalBounds().toFloat().reduced(1.0f, 4.0f);
 }
 
+juce::PopupMenu LaneEditor::shapeMenu()
+{
+    juce::PopupMenu menu;
+    for (const char* group : { "Basic", "Rhythm", "Movement", "Builds", "Random" })
+    {
+        juce::PopupMenu sub;
+        for (int s = 0; s < static_cast<int>(gristo::ModShape::Count); ++s)
+        {
+            const auto shape = static_cast<gristo::ModShape>(s);
+            if (juce::String(gristo::modShapeGroup(shape)) == group)
+                sub.addItem(s + 1, gristo::modShapeName(shape));
+        }
+        menu.addSubMenu(group, sub);
+    }
+    return menu;
+}
+
 void LaneEditor::applyShape(gristo::ModShape shape)
 {
+    // A pattern written for two or four bars sets the lane to that length.
+    if (const int bars = gristo::modShapeBars(shape); bars > 0)
+        if (auto* param = processor_.state.getParameter(p::laneId(p::modBars, lane_)))
+            param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(bars == 2 ? 1 : bars == 4 ? 2 : 0)));
     float pts[gristo::kMaxModPoints] {};
     const int n = numPoints();
     gristo::fillModShape(pts, n, shape, static_cast<std::uint32_t>(juce::Random::getSystemRandom().nextInt()));
@@ -1141,10 +1162,7 @@ void LaneEditor::mouseDown(const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu())
     {
-        juce::PopupMenu menu;
-        for (int s = 0; s < static_cast<int>(gristo::ModShape::Count); ++s)
-            menu.addItem(s + 1, gristo::modShapeName(static_cast<gristo::ModShape>(s)));
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),
+        shapeMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),
                            [safe = juce::Component::SafePointer<LaneEditor>(this)](int result) {
                                if (safe != nullptr && result > 0)
                                    safe->applyShape(static_cast<gristo::ModShape>(result - 1));

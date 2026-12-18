@@ -178,10 +178,39 @@ enum class ModShape : int
     BeatSaw,
     Offbeats,
     Random,
+    // Rhythmic gates and accents
+    Gate16ths,
+    TranceGate,
+    Tresillo,
+    Clave,
+    Euclid5,
+    Backbeat,
+    SwingAccents,
+    // Movement
+    Pump,
+    BeatDecay,
+    EighthDecay,
+    StairsUp,
+    StairsDown,
+    Bounce,
+    PingPong,
+    // Builds over several bars
+    Riser,
+    FillBar,
+    Swell,
+    Breathe,
+    // Random, but musical
+    SmoothRandom,
+    Drift,
+    Sparkle,
     Count
 };
 
 const char* modShapeName(ModShape shape);
+// The menu a shape is listed under ("Basic", "Rhythm", "Movement", "Builds", "Random").
+const char* modShapeGroup(ModShape shape);
+// The lane length (bars) a shape is written for, or 0 when it fits any length.
+int modShapeBars(ModShape shape);
 void fillModShape(float* points, int numPoints, ModShape shape, std::uint32_t seed = 0x5eedu);
 
 } // namespace gristo

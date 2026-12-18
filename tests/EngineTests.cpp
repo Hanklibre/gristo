@@ -784,3 +784,37 @@ TEST("LFOs: they move what they are routed to, swinging around it")
     CHECK(e.modulationAt(mod::kFill + Kick, 2.0, kLaneSources | kMacroSources) == 0.0f); // left out when asked
     CHECK(e.effectiveParams(2).pattern.fill[Kick] > e.effectiveParams(10).pattern.fill[Kick]);
 }
+
+TEST("modulation: every lane pattern stays in 0..1, is the same for the same seed, and fits its length")
+{
+    for (int s = 0; s < static_cast<int>(ModShape::Count); ++s)
+    {
+        const auto shape = static_cast<ModShape>(s);
+        const int bars = modShapeBars(shape) > 0 ? modShapeBars(shape) : 1;
+        const int n = bars * kModPointsPerBar;
+        std::array<float, kMaxModPoints> a {}, b {};
+        fillModShape(a.data(), n, shape, 7u);
+        fillModShape(b.data(), n, shape, 7u);
+        CHECK_MSG(a == b, modShapeName(shape) << " differs for the same seed");
+        for (int i = 0; i < n; ++i)
+            CHECK_MSG(a[static_cast<size_t>(i)] >= 0.0f && a[static_cast<size_t>(i)] <= 1.0f, modShapeName(shape) << " point " << i);
+        CHECK(std::string(modShapeGroup(shape)).size() > 0);
+    }
+    // The son clave: five hits over two bars, on 1, the and of 2, 4 | 2, 3.
+    std::array<float, kMaxModPoints> clave {};
+    fillModShape(clave.data(), 32, ModShape::Clave);
+    int hits = 0;
+    for (int i = 0; i < 32; ++i)
+        hits += clave[static_cast<size_t>(i)] == 1.0f ? 1 : 0;
+    CHECK(hits == 5 && clave[0] == 1.0f && clave[6] == 1.0f && clave[12] == 1.0f && clave[20] == 1.0f && clave[24] == 1.0f);
+    // The pump ducks on every beat; the riser only rises; the build waits for the 4th bar.
+    std::array<float, kMaxModPoints> pump {}, riser {}, build {};
+    fillModShape(pump.data(), 16, ModShape::Pump);
+    fillModShape(riser.data(), 64, ModShape::Riser);
+    fillModShape(build.data(), 64, ModShape::FillBar);
+    for (int beat = 0; beat < 4; ++beat)
+        CHECK(pump[static_cast<size_t>(beat * 4)] < 0.05f && pump[static_cast<size_t>(beat * 4 + 3)] > 0.9f);
+    for (int i = 1; i < 64; ++i)
+        CHECK(riser[static_cast<size_t>(i)] >= riser[static_cast<size_t>(i - 1)]);
+    CHECK(build[47] == 0.0f && build[63] == 1.0f);
+}

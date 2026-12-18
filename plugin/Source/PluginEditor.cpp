@@ -215,11 +215,8 @@ GristoView::GristoView(GristoProcessor& proc)
     addAndMakeVisible(laneLength_);
     shapesButton_.setButtonText("Shapes");
     shapesButton_.onClick = [this] {
-        juce::PopupMenu menu;
-        for (int s = 0; s < static_cast<int>(gristo::ModShape::Count); ++s)
-            menu.addItem(s + 1, gristo::modShapeName(static_cast<gristo::ModShape>(s)));
         juce::Component::SafePointer<GristoView> safe(this);
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&shapesButton_),
+        LaneEditor::shapeMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&shapesButton_),
                            [safe](int result) {
                                if (safe != nullptr && result > 0)
                                    safe->laneEditor_.applyShape(static_cast<gristo::ModShape>(result - 1));
@@ -309,7 +306,9 @@ GristoView::GristoView(GristoProcessor& proc)
     setHelp(laneHandle_, "Assign lane", "Drag onto a knob (Fill, Probability, Chaos, Shuffle, Flam ms, Humanize), a Velocity range or the map to route this lane there. On the Arp pages, use the L1-L4 chips.");
     setHelp(laneEditor_, "Lane curve", "Draw the modulation curve, one value per 16th. Right-click for shapes. The bright column is the current step.");
     setHelp(laneLength_, "Lane length", "How many bars the lane's curve spans before it loops.");
-    setHelp(shapesButton_, "Shapes", "Fill the lane with a ready-made curve: ramps, triangle, sine, square, per-beat saw, offbeats or random steps.");
+    setHelp(shapesButton_, "Shapes", "Fill the lane with a ready-made pattern: basic curves, rhythms (gates, tresillo, clave, accents), movement "
+                                     "(a sidechain pump, decays, stairs, a bouncing ball), builds over 2 or 4 bars (a riser, a build into the next 1, a swell) "
+                                     "or musical randomness. Also on a right-click in the lane.");
     setHelp(sizeButton_, "UI size", "Scale the whole window.");
 
     helpTitle_ = "Gristo";

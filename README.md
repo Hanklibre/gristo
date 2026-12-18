@@ -105,6 +105,13 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
 * **Yield Time** replaces Speed: how long the cuts hold, from 10 ms (they breathe with
   every hit) to 3 s, and at the top (**∞**) no envelope at all: a steady EQ drawn from
   the long-run balance of the mix. Projects saved with Speed keep their release.
+* **Lane patterns:** the lanes' **Shapes** menu (also a right-click in the lane) grows
+  from ten curves to thirty-one patterns in five groups: Basic; Rhythm (16th and trance
+  gates, tresillo, son clave 3-2, five in sixteen, backbeat and swing accents); Movement
+  (a sidechain pump, decays per beat and per 8th, stairs, a bouncing ball, ping-pong);
+  Builds (a 4-bar riser, a build in the 4th bar, a 2-bar swell, a breath); and Random
+  (smooth, a 4-bar drift that comes home, sparkle). A pattern written for two or four
+  bars sets the lane to that length.
 
 ### Finger drumming: pads, recording, note repeat
 
