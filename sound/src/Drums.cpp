@@ -120,7 +120,7 @@ const KitPatch* buildKits()
         spec(E::AcousticKick, 58.0f,  0.5f,  0.45f, 0.6f,  0.5f,  1.0f,  0.69f),
         spec(E::AcousticSnare,235.0f, 0.6f,  0.3f,  0.6f,  0.65f, 1.0f,  0.44f),
         spec(E::Cymbal,       400.0f, 0.6f,  0.3f,  0.5f,  0.25f, 1.0f,  0.39f),
-        spec(E::Cymbal,       400.0f, 0.55f, 0.75f, 0.5f,  0.5f,  1.0f,  0.14f),
+        spec(E::Cymbal,       400.0f, 0.55f, 0.75f, 0.5f,  0.5f,  1.0f,  0.13f),
         spec(E::Tom,          175.0f, 0.55f, 0.4f,  0.55f, 0.3f,  1.0f,  0.55f),
         spec(E::CrackSnare,   310.0f, 0.6f,  0.2f,  0.5f,  0.5f,  1.0f,  0.82f) }, 15000.0f, 1, 1.35f);
     kits[10] = kit({ // Amapiano: a short kick, shakers, and the log drum
