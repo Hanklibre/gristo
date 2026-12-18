@@ -110,14 +110,10 @@ private:
     Resonance res_[5], noiseFilter_, colour_, hp_;
     dsp::OnePole onePole_[3];
     // Acoustic heads (after OneTrick URCHIN): two heads of five modes, wires, a shell.
-    float headPhase_[2][5] {}, headEnv_[2][5] {}, headCoef_[2][5] {}, headGain_[5] {};
+    static constexpr int kHeadModes = 8;
+    float headPhase_[2][kHeadModes] {}, headEnv_[2][kHeadModes] {}, headCoef_[2][kHeadModes] {}, headGain_[kHeadModes] {};
     float energy_ = 0.0f, energyCoef_ = 0.0f, wireEnv_ = 0.0f, wireAttack_ = 0.0f, wireRelease_ = 0.0f;
     float shellPhase_ = 0.0f, shellFm_ = 0.0f, shellEnv_ = 0.0f, shellCoef_ = 0.0f;
-    // Cymbal (after OneTrick URCHIN): four feedback combs.
-    static constexpr int kCombLength = 2400;
-    std::vector<float> comb_;
-    int combWrite_ = 0, control_ = 0;
-    float combFb_[4] {}, combDelay_[4] {}, strike_ = 0.0f, strikeCoef_ = 0.0f, lfo_[2] {};
     // Karplus-Strong (the Crack snare)
     std::vector<float> string_;
     int stringWrite_ = 0;

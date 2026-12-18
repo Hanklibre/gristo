@@ -2157,7 +2157,7 @@ TEST("sound: Space at rest changes nothing, and stays bounded with everything yi
 
 TEST("sound: the 808 hat is the machine's metal: its energy in the 808's band, nothing folded back")
 {
-    // Six square oscillators at 205-800 Hz, band-passed around 7 kHz: the hit lives up
+    // Six square oscillators at 205-800 Hz, band-passed around 10 kHz: the hit lives up
     // there, well over its low overtones, and band-limited squares leave the very top clean.
     SoundEngine e;
     dryEngine(e);
