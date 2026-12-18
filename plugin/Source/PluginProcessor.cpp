@@ -1043,6 +1043,30 @@ void GristoProcessor::getStateInformation(juce::MemoryBlock& destData)
         copyXmlToBinary(*xml, destData);
 }
 
+namespace {
+// Yield had a Speed (its cuts let go in 400 ms .. 25 ms) before its Time: a project
+// saved then keeps the release it was mixed with.
+void carryOverYieldSpeed(juce::ValueTree& tree)
+{
+    juce::ValueTree speed;
+    for (auto child : tree)
+        if (child.hasType("PARAM"))
+        {
+            if (child["id"].toString() == p::yieldTime)
+                return;
+            if (child["id"].toString() == p::yieldSpeed)
+                speed = child;
+        }
+    if (!speed.isValid())
+        return;
+    const float seconds = 0.4f * std::pow(0.0625f, juce::jlimit(0.0f, 1.0f, static_cast<float>(speed["value"])));
+    juce::ValueTree time("PARAM");
+    time.setProperty("id", p::yieldTime, nullptr);
+    time.setProperty("value", 0.9f * std::log(seconds / 0.01f) / std::log(300.0f), nullptr);
+    tree.appendChild(time, nullptr);
+}
+} // namespace
+
 void GristoProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary(data, sizeInBytes))
@@ -1058,6 +1082,7 @@ void GristoProcessor::setStateInformation(const void* data, int sizeInBytes)
                     else
                         child.removeProperty("value", nullptr);
                 }
+            carryOverYieldSpeed(tree);
             const auto lanes = tree.getChildWithName("MODLANES");
             if (lanes.isValid())
                 readLanes(lanes);

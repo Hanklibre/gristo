@@ -2,11 +2,12 @@
 
 // Space: every mixer channel makes room for the others, band by band.
 //
-// Each channel (the kit, the three arps, the chords, Rings) has a dynamic EQ of
-// sixteen bells, 40 Hz to 16 kHz. Each bell is pulled down by how loud the *other*
+// Each channel (every drum of the kit, the three arps, the chords, Rings) has a
+// dynamic EQ of sixteen bells, 40 Hz to 16 kHz. Each bell is pulled down by how loud the *other*
 // channels are in its band, the way a track under Trackspacer yields to its
 // sidechain. Here every channel is everyone else's sidechain at once: the bus a
-// channel listens to is the sum of the other five. How much each one yields is its
+// channel listens to is the sum of all the others, so a snare can give way to the
+// kick inside the kit as well as a bass to the whole kit. How much each one yields is its
 // own Space amount, so a bass can step out of the kick's way while the kick stands
 // its ground.
 //
@@ -19,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 
 #include "gristo/sound/Sound.h"
 
@@ -27,7 +29,7 @@ namespace gristo::sound {
 class Space
 {
 public:
-    static constexpr int kChannels = kSpaceChannels; // the kit, the synths in order, Rings
+    static constexpr int kChannels = kSpaceChannels; // the drums, the synths in order, Rings
     static constexpr int kBands = kSpaceBands;
 
     void prepare(float sampleRate)
@@ -40,10 +42,13 @@ public:
             g_[b] = std::tan(3.14159265f * hz / sampleRate);
             // The detectors: as fast as the band allows (a 40 Hz band cannot be read in
             // less than a cycle or two without its level wobbling at twice its pitch).
-            const float attackSeconds = std::max(0.004f, 1.5f / hz);
-            attack_[b] = 1.0f - std::exp(-1.0f / (attackSeconds * sampleRate));
+            attackSeconds_[b] = std::max(0.004f, 1.5f / hz);
+            const float g = g_[b];
+            detectA1_[b] = 1.0f / (1.0f + g * (g + kDetectK));
+            detectA2_[b] = g * detectA1_[b];
+            detectA3_[b] = g * detectA2_[b];
         }
-        setSpeed(speed_);
+        setTime(time_);
         reset();
     }
 
@@ -54,18 +59,31 @@ public:
         for (auto& c : cut_)
             c.fill(0.0f);
         counter_ = 0;
+        steadyAge_ = 0;
         for (auto& ch : ch_)
             setFlat(ch);
     }
 
-    // How much each channel yields (0..1), the deepest cut (dB) and how fast the
-    // cuts let go (0 slow .. 1 fast).
-    void setParams(const std::array<float, kChannels>& yield, float depthDb, float speed)
+    // How much each channel yields (0..1), the deepest cut (dB) and its Time: how
+    // long the cuts hold (0 = 10 ms, they breathe with every hit; 0.9 = 3 s; 1 = no
+    // envelope at all, see setTime).
+    void setParams(const std::array<float, kChannels>& yield, float depthDb, float time)
     {
         yield_ = yield;
         depthDb_ = std::clamp(depthDb, 0.0f, 24.0f);
-        if (speed != speed_)
-            setSpeed(speed);
+        if (time != time_)
+            setTime(time);
+    }
+
+    // The release a Time setting gives, in seconds (for the knob's readout); infinity
+    // at the top.
+    static float releaseSeconds(float time)
+    {
+        time = std::clamp(time, 0.0f, 1.0f);
+        if (time >= 1.0f)
+            return std::numeric_limits<float>::infinity();
+        return time <= kEnvelopeTop ? 0.01f * std::pow(300.0f, time / kEnvelopeTop)
+                                    : 3.0f * std::pow(kSteadySeconds / 3.0f, (time - kEnvelopeTop) / (1.0f - kEnvelopeTop));
     }
 
     // Engaged at all: when nothing yields (and every cut has let go) the whole thing
@@ -82,21 +100,23 @@ public:
         update();
     }
 
-    // One channel's sample, in place: analysed, then cut.
-    void process(int channel, float& left, float& right)
+    // One channel's sample, in place: analysed, then cut. `heard` scales what the
+    // analysis hears, for a channel cut before a gain stage (the drums, before the kit
+    // bus): the others are weighed against it as it will finally sound.
+    void process(int channel, float& left, float& right, float heard = 1.0f)
     {
         if (!active_)
             return;
         Channel& ch = ch_[static_cast<size_t>(channel)];
         ch.fed = true;
         // Analysis on the mid, before the bells.
-        const float mid = 0.5f * (left + right);
+        const float mid = 0.5f * (left + right) * heard;
         for (int b = 0; b < kBands; ++b)
         {
             const float band = ch.detect[b].bandPass(mid, detectA1_[b], detectA2_[b], detectA3_[b]) * kDetectK;
             const float power = band * band;
             float& env = ch.power[b];
-            env += (power - env) * (power > env ? attack_[b] : release_);
+            env += (power - env) * (steady_ ? steadyCoef_ : power > env ? attack_[b] : release_);
         }
         if (!ch.cutting)
             return;
@@ -116,6 +136,11 @@ public:
 
 private:
     static constexpr int kUpdateEvery = 16;
+    // Time: up to kEnvelopeTop the cuts follow the music (fast attack, a release from
+    // 10 ms to 3 s); above it attack and release both slow toward kSteadySeconds, until
+    // at the top the cuts are a steady EQ drawn from the long-run balance of the mix,
+    // with no envelope left to pump.
+    static constexpr float kEnvelopeTop = 0.9f, kSteadySeconds = 8.0f;
     static constexpr float kBellQ = 2.2f;   // about 0.65 octave: neighbouring bells just meet
     static constexpr float kDetectQ = 2.2f;
     static constexpr float kDetectK = 1.0f / kDetectQ; // the band-pass at unity gain
@@ -167,19 +192,22 @@ private:
         bool fed = false, cutting = false;
     };
 
-    void setSpeed(float speed)
+    void setTime(float time)
     {
-        speed_ = std::clamp(speed, 0.0f, 1.0f);
-        // 400 ms (slow, smooth) .. 25 ms (quick, it breathes with the hits).
-        const float seconds = 0.4f * std::pow(0.0625f, speed_);
-        release_ = 1.0f - std::exp(-1.0f / (seconds * sampleRate_));
-        // The detectors' band-pass coefficients (fixed).
+        time_ = std::clamp(time, 0.0f, 1.0f);
+        const float steady = std::clamp((time_ - kEnvelopeTop) / (1.0f - kEnvelopeTop), 0.0f, 1.0f);
+        const float release = time_ >= 1.0f ? kSteadySeconds : releaseSeconds(time_);
+        // At the top: one long average, attack and release alike. It starts as a plain
+        // mean of everything since (1/n), so the steady EQ forms within a bar or two
+        // instead of slowly sliding in over kSteadySeconds.
+        if (time_ >= 1.0f && !steady_)
+            steadyAge_ = 0;
+        steady_ = time_ >= 1.0f;
+        release_ = 1.0f - std::exp(-1.0f / (release * sampleRate_));
         for (int b = 0; b < kBands; ++b)
         {
-            const float g = g_[b];
-            detectA1_[b] = 1.0f / (1.0f + g * (g + kDetectK));
-            detectA2_[b] = g * detectA1_[b];
-            detectA3_[b] = g * detectA2_[b];
+            const float attack = attackSeconds_[b] * std::pow(kSteadySeconds / attackSeconds_[b], steady);
+            attack_[b] = 1.0f - std::exp(-1.0f / (attack * sampleRate_));
         }
     }
 
@@ -207,16 +235,24 @@ private:
         if (!active_)
             return;
         if (!wasActive)
+        {
+            steadyAge_ = 0;
             for (auto& ch : ch_)
             {
                 ch.power.fill(0.0f);
                 for (auto& d : ch.detect)
                     d = Svf {};
             }
+        }
 
+        if (steady_)
+        {
+            steadyAge_ = std::min(steadyAge_ + kUpdateEvery, 1 << 30);
+            steadyCoef_ = std::max(1.0f / static_cast<float>(steadyAge_), release_);
+        }
         // A channel that played nothing for a whole update has gone quiet: its level
         // falls as if it had been fed silence, and its filters start clean next time.
-        const float silentFall = std::pow(1.0f - release_, static_cast<float>(kUpdateEvery));
+        const float silentFall = std::pow(1.0f - (steady_ ? steadyCoef_ : release_), static_cast<float>(kUpdateEvery));
         std::array<float, kBands> total {};
         for (auto& ch : ch_)
         {
@@ -285,10 +321,11 @@ private:
     std::array<Channel, kChannels> ch_ {};
     std::array<std::array<float, kBands>, kChannels> cut_ {};
     std::array<float, kChannels> yield_ {};
-    float depthDb_ = 9.0f, speed_ = 0.5f, release_ = 0.001f;
-    std::array<float, kBands> g_ {}, attack_ {}, detectA1_ {}, detectA2_ {}, detectA3_ {};
-    int counter_ = 0;
-    bool active_ = false;
+    float depthDb_ = 9.0f, time_ = kSpaceDefaultTime, release_ = 0.001f;
+    std::array<float, kBands> g_ {}, attack_ {}, attackSeconds_ {}, detectA1_ {}, detectA2_ {}, detectA3_ {};
+    int counter_ = 0, steadyAge_ = 0;
+    float steadyCoef_ = 1.0f;
+    bool active_ = false, steady_ = false;
 };
 
 } // namespace gristo::sound

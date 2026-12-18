@@ -678,6 +678,44 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     for (int v = 0; v < kNumVoices; ++v) // C1 upwards: where most pad controllers and drum racks start
         layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID { voiceId(padNote, v), kVersion },
                                                              juce::String(voiceName(v)) + " Pad Note", 0, 127, 36 + v));
+    // Space per drum and its Time, last
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { yieldTime, kVersion }, "Yield Time", juce::NormalisableRange<float> { 0.0f, 1.0f }, sound::kSpaceDefaultTime,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) {
+            const float seconds = sound::spaceReleaseSeconds(v);
+            if (!std::isfinite(seconds))
+                return juce::String(juce::CharPointer_UTF8("\xe2\x88\x9e"));
+            return seconds < 1.0f ? juce::String(juce::roundToInt(seconds * 1000.0f)) + " ms" : juce::String(seconds, 1) + " s";
+        })));
+    for (int v = 0; v < kNumVoices; ++v)
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID { voiceId(drumYield, v), kVersion }, juce::String(voiceName(v)) + " Yield", juce::NormalisableRange<float> { 0.0f, 1.0f },
+            0.5f, juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float x, int) {
+                const int offset = juce::roundToInt((x - 0.5f) * 200.0f);
+                return offset == 0 ? juce::String("Kit") : (offset > 0 ? "+" : "") + juce::String(offset) + "%";
+            })));
+    // Each drum's Shape and Layer, last
+    for (int v = 0; v < kNumVoices; ++v)
+    {
+        const juce::String name = voiceName(v);
+        layout.add(percentParam(voiceId(drumResonance, v), name + " Resonance", 0.2f));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID { voiceId(drumFilterEnv, v), kVersion }, name + " Filter Env", juce::NormalisableRange<float> { -1.0f, 1.0f }, 0.0f,
+            juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float x, int) {
+                const int percent = juce::roundToInt(x * 100.0f);
+                return (percent > 0 ? "+" : "") + juce::String(percent) + "%";
+            })));
+        layout.add(percentParam(voiceId(drumAttack, v), name + " Attack", 0.0f));
+        layout.add(percentParam(voiceId(drumVelocity, v), name + " Velocity", 0.5f));
+        layout.add(percentParam(voiceId(drumCrush, v), name + " Crush", 0.0f));
+        juce::StringArray layers { "Off" };
+        for (int e = 0; e < static_cast<int>(sound::DrumEngine::Count); ++e)
+            layers.add(sound::drumEngineName(static_cast<sound::DrumEngine>(e)));
+        layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { voiceId(drumLayer, v), kVersion }, name + " Layer", layers, 0));
+        layout.add(percentParam(voiceId(drumLayerLevel, v), name + " Layer Level", 0.5f));
+        layout.add(floatParam(voiceId(drumLayerTune, v), name + " Layer Tune", { -24.0f, 24.0f, 0.1f }, 0.0f, "st", 1));
+        layout.add(percentParam(voiceId(drumLayerDecay, v), name + " Layer Decay", 0.5f));
+    }
     return layout;
 }
 
@@ -915,6 +953,15 @@ sound::KitParams readKitParams(const juce::AudioProcessorValueTreeState& s)
         t.engine = static_cast<int>(load(s, voiceId(drumEngine, v))) - 1;
         t.filter = static_cast<int>(load(s, voiceId(drumFilter, v)));
         t.cutoff = load(s, voiceId(drumCutoff, v));
+        t.resonance = load(s, voiceId(drumResonance, v));
+        t.filterEnv = load(s, voiceId(drumFilterEnv, v));
+        t.attack = load(s, voiceId(drumAttack, v));
+        t.velocity = load(s, voiceId(drumVelocity, v));
+        t.crush = load(s, voiceId(drumCrush, v));
+        t.layer = static_cast<int>(load(s, voiceId(drumLayer, v))) - 1;
+        t.layerLevel = load(s, voiceId(drumLayerLevel, v));
+        t.layerTune = load(s, voiceId(drumLayerTune, v));
+        t.layerDecay = load(s, voiceId(drumLayerDecay, v));
     }
     k.reverbSend = spaceSend(s, load(s, kitReverb));
     k.delaySend = spaceSend(s, load(s, kitDelay));
@@ -1022,12 +1069,17 @@ sound::MixParams readMixParams(const juce::AudioProcessorValueTreeState& s)
     m.delayToBeads = load(s, delayToBeads);
     m.reverbLevel = load(s, reverbLevel);
     m.reverbMute = load(s, reverbMute) > 0.5f;
-    m.space[0] = load(s, yieldKit);
+    // Each drum yields as the kit does, give or take its own knob: a snare can step out
+    // of the kick's way while the kick stands its ground.
+    static_assert(kNumVoices == sound::kNumDrumVoices);
+    const float kitYield = load(s, yieldKit);
+    for (int v = 0; v < kNumVoices; ++v)
+        m.space[static_cast<size_t>(sound::kSpaceDrum0 + v)] = juce::jlimit(0.0f, 1.0f, kitYield + (load(s, voiceId(drumYield, v)) - 0.5f) * 2.0f);
     for (int synth = 0; synth < sound::kNumSynths; ++synth)
-        m.space[static_cast<size_t>(1 + synth)] = load(s, laneId(yieldSynth, synth));
-    m.space[static_cast<size_t>(sound::kSpaceChannels - 1)] = load(s, yieldRings);
+        m.space[static_cast<size_t>(sound::kSpaceSynth0 + synth)] = load(s, laneId(yieldSynth, synth));
+    m.space[static_cast<size_t>(sound::kSpaceRings)] = load(s, yieldRings);
     m.spaceDepthDb = load(s, yieldDepth);
-    m.spaceSpeed = load(s, yieldSpeed);
+    m.spaceTime = load(s, yieldTime);
     return m;
 }
 

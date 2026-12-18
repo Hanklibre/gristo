@@ -25,6 +25,7 @@ struct SoundEngine::Impl
     FxParams fx;
     SynthParams synthParams[kNumSynths];
     DrumVoice drums[kNumDrumVoices];
+    DrumVoice layers[kNumDrumVoices]; // each drum's second engine
     // User samples: one player per drum voice.
     struct SamplePlayer
     {
@@ -111,6 +112,8 @@ void SoundEngine::prepare(double sampleRate)
     m.sampleRate = static_cast<float>(sampleRate);
     for (auto& d : m.drums)
         d.prepare(m.sampleRate);
+    for (auto& d : m.layers)
+        d.prepare(m.sampleRate);
     for (auto& s : m.synths)
         s.prepare(m.sampleRate);
     m.synths[kChordSynth].setPoly(true);
@@ -149,6 +152,11 @@ void SoundEngine::prepare(double sampleRate)
 void SoundEngine::reset()
 {
     auto& m = *impl_;
+    for (auto& d : m.layers)
+    {
+        d = DrumVoice {};
+        d.prepare(m.sampleRate);
+    }
     for (auto& d : m.drums)
     {
         d = DrumVoice {};
@@ -213,8 +221,13 @@ void SoundEngine::setKit(const KitParams& params)
         t.cutoff = dsp::clamp01(finite(t.cutoff, 0.5f));
         t.engine = std::clamp(t.engine, -1, static_cast<int>(DrumEngine::Count) - 1);
         t.filter = std::clamp(t.filter, 0, 3);
+        t.layer = std::clamp(t.layer, -1, static_cast<int>(DrumEngine::Count) - 1);
+        t.layerTune = std::clamp(finite(t.layerTune, 0.0f), -24.0f, 24.0f);
+        t.filterEnv = std::clamp(finite(t.filterEnv, 0.0f), -1.0f, 1.0f);
         for (auto [value, fallback] : { std::pair<float*, float> { &t.decay, clean.decay }, { &t.tone, clean.tone }, { &t.punch, clean.punch },
-                                        { &t.noise, clean.noise }, { &t.drive, 0.0f }, { &t.body, 0.0f }, { &t.bodyDecay, clean.bodyDecay } })
+                                        { &t.noise, clean.noise }, { &t.drive, 0.0f }, { &t.body, 0.0f }, { &t.bodyDecay, clean.bodyDecay },
+                                        { &t.resonance, clean.resonance }, { &t.attack, 0.0f }, { &t.velocity, clean.velocity },
+                                        { &t.crush, 0.0f }, { &t.layerLevel, clean.layerLevel }, { &t.layerDecay, clean.layerDecay } })
             *value = dsp::clamp01(finite(*value, fallback));
     }
     impl_->kit = k;
@@ -368,6 +381,8 @@ void SoundEngine::triggerDrum(int voice, float velocity)
         return;
     if (voice == kClosedHat && m.drums[kOpenHat].active())
         m.drums[kOpenHat].choke(); // closed hat chokes the open one
+    if (voice == kClosedHat && m.layers[kOpenHat].active())
+        m.layers[kOpenHat].choke();
     if (voice == kClosedHat)
         m.players[kOpenHat].choked = true;
     if (m.beadsParams.triggers[static_cast<size_t>(voice)])
@@ -409,7 +424,30 @@ void SoundEngine::triggerDrum(int voice, float velocity)
     d.snap = dsp::clamp01(d.snap + (t.noise - 0.5f));
     d.drive *= 1.0f + 4.0f * t.drive;
     d.pan = std::clamp(d.pan + t.pan, -1.0f, 1.0f);
-    m.drums[voice].trigger(d, dsp::clamp01(velocity), m.character.alive, t.filter, t.cutoff);
+    // Velocity: 0 plays every hit full, 0.5 as played (the engine's own response, mostly
+    // timbre), 1 steeper: soft hits also quieter, down to the velocity squared.
+    const float vel = std::pow(dsp::clamp01(velocity), 2.0f * dsp::clamp01(t.velocity));
+    const float velLevel = std::pow(std::max(dsp::clamp01(velocity), 1.0e-3f), 4.0f * std::max(0.0f, t.velocity - 0.5f));
+    d.gain *= velLevel;
+    DrumShape shape;
+    shape.filter = t.filter;
+    shape.cutoff = t.cutoff;
+    shape.resonance = t.resonance;
+    shape.filterEnv = t.filterEnv;
+    shape.attack = t.attack;
+    shape.crush = t.crush;
+    m.drums[voice].trigger(d, vel, m.character.alive, shape);
+    if (t.layer >= 0 && t.layer < static_cast<int>(DrumEngine::Count) && t.layerLevel > 0.0f)
+    {
+        DrumSpec layer = engineDefault(static_cast<DrumEngine>(t.layer), voice);
+        layer.hz *= std::exp2((tune + t.layerTune) / 12.0f);
+        layer.decay = dsp::clamp01(layer.decay + (m.kit.decay - 0.5f) * 0.6f + (t.layerDecay - 0.5f));
+        layer.tone = dsp::clamp01(layer.tone + (m.kit.tone - 0.5f) * 0.6f + (t.tone - 0.5f));
+        layer.drive = d.drive;
+        layer.pan = d.pan;
+        layer.gain *= std::pow(2.0f * dsp::clamp01(t.layerLevel), 1.5f) * velLevel;
+        m.layers[voice].trigger(layer, vel, m.character.alive, shape);
+    }
     if (t.body > 0.0f)
     {
         // Tonal drums ring at their own pitch; noise drums get a mid-range shell.
@@ -445,9 +483,9 @@ void SoundEngine::setMix(const MixParams& params)
     for (float& y : x.space)
         y = dsp::clamp01(finite(y, 0.0f));
     x.spaceDepthDb = std::clamp(finite(x.spaceDepthDb, 12.0f), 0.0f, 24.0f);
-    x.spaceSpeed = dsp::clamp01(finite(x.spaceSpeed, 0.5f));
+    x.spaceTime = dsp::clamp01(finite(x.spaceTime, kSpaceDefaultTime));
     impl_->mix = x;
-    impl_->space.setParams(x.space, x.spaceDepthDb, x.spaceSpeed);
+    impl_->space.setParams(x.space, x.spaceDepthDb, x.spaceTime);
 }
 
 void SoundEngine::setRings(const RingsParams& params)
@@ -492,7 +530,7 @@ int SoundEngine::activeSynthVoices(int synth) const
 
 bool SoundEngine::drumActive(int voice) const
 {
-    return voice >= 0 && voice < kNumDrumVoices && impl_->drums[voice].active();
+    return voice >= 0 && voice < kNumDrumVoices && (impl_->drums[voice].active() || impl_->layers[voice].active());
 }
 
 float SoundEngine::spaceCutDb(int channel, int band) const
@@ -501,6 +539,8 @@ float SoundEngine::spaceCutDb(int channel, int band) const
         return 0.0f;
     return impl_->space.cutDb(channel, band);
 }
+
+float spaceReleaseSeconds(float time) { return Space::releaseSeconds(time); }
 
 float SoundEngine::spaceBandHz(int band)
 {
@@ -533,25 +573,40 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
     const float busDrive = patch.busDrive * (1.0f + 5.0f * dsp::clamp01(m.kit.drive));
     const float air = m.kit.tone > 0.5f ? (m.kit.tone - 0.5f) * 1.6f : 0.0f;
     const bool colour = patch.busLowpassHz < 19000.0f;
+    // What a quiet drum gains through the kit bus (its drive's small-signal gain, the
+    // kit's level): Space weighs each drum against the others as it finally sounds.
+    const float busGain = (busDrive <= 1.0f ? 1.0f : busDrive / std::tanh(busDrive)) * patch.gain;
 
     for (int i = 0; i < numSamples; ++i)
     {
         m.space.beginSample();
-        // Drums
+        // Drums: each one in stereo (its voice and its sample), through its own Space
+        // channel, then onto the kit bus.
         float kl = 0.0f, kr = 0.0f;
         float dry[kNumDrumVoices] {};
+        float drumL[kNumDrumVoices] {}, drumR[kNumDrumVoices] {};
+        bool sounding[kNumDrumVoices] {};
         float kitSum = 0.0f;
+        bool struck[kNumDrumVoices] {};
         for (int v = 0; v < kNumDrumVoices; ++v)
+        {
             if (m.drums[v].active())
             {
                 dry[v] = m.drums[v].tick();
-                kitSum += dry[v];
+                struck[v] = true;
             }
+            if (m.layers[v].active())
+            {
+                dry[v] += m.layers[v].tick();
+                struck[v] = true;
+            }
+            kitSum += dry[v];
+        }
         for (int v = 0; v < kNumDrumVoices; ++v)
         {
             const float amount = m.kit.voice[static_cast<size_t>(v)].body;
             const bool ringing = amount > 0.0f && m.drumBodyRing[v] > 0.0f;
-            if (!m.drums[v].active() && !ringing)
+            if (!struck[v] && !ringing)
                 continue;
             float s = dry[v];
             if (ringing)
@@ -563,8 +618,9 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
             }
             s *= m.kit.level[static_cast<size_t>(v)];
             const float pan = m.drums[v].pan();
-            kl += s * (1.0f - pan);
-            kr += s * (1.0f + pan);
+            drumL[v] = s * (1.0f - pan);
+            drumR[v] = s * (1.0f + pan);
+            sounding[v] = true;
         }
         for (int v = 0; v < kNumDrumVoices; ++v)
         {
@@ -580,11 +636,19 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
             }
             const float frac = static_cast<float>(player.position - static_cast<double>(index));
             const float g = player.gain * player.fade * m.kit.level[static_cast<size_t>(v)];
-            kl += (data.left[index] + (data.left[index + 1] - data.left[index]) * frac) * g;
-            kr += (data.right[index] + (data.right[index + 1] - data.right[index]) * frac) * g;
+            drumL[v] += (data.left[index] + (data.left[index + 1] - data.left[index]) * frac) * g;
+            drumR[v] += (data.right[index] + (data.right[index + 1] - data.right[index]) * frac) * g;
+            sounding[v] = true;
             player.position += player.increment;
             player.fade *= player.choked ? m.chokeCoef : player.fadeCoef;
         }
+        for (int v = 0; v < kNumDrumVoices; ++v)
+            if (sounding[v])
+            {
+                m.space.process(kSpaceDrum0 + v, drumL[v], drumR[v], busGain);
+                kl += drumL[v];
+                kr += drumR[v];
+            }
         // Kit bus: colour (lo-fi), tone, drive.
         if (colour)
         {
@@ -614,7 +678,6 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
             m.crusher[0].process(kl, kr);
         if (m.overdrive[0].on())
             m.overdrive[0].process(kl, kr);
-        m.space.process(0, kl, kr);
 
         auto glide = [&m](float& value, float target) { value += (target - value) * m.sendCoef; };
         glide(m.revSend[0], m.kit.reverbSend);
@@ -684,7 +747,7 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
             yr *= post;
             if (post <= 0.0f)
                 continue;
-            m.space.process(1 + s, yl, yr);
+            m.space.process(kSpaceSynth0 + s, yl, yr);
             if (synthStem[s])
                 toStem(stems->synth[s], i, yl, yr);
             else
@@ -714,7 +777,7 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
                 beadsInR += gr * beadsTap;
                 gl *= post;
                 gr *= post;
-                m.space.process(5, gl, gr);
+                m.space.process(kSpaceRings, gl, gr);
                 revIn += (gl + gr) * 0.5f * m.ringsParams.reverb;
                 dlyIn += (gl + gr) * 0.5f * m.ringsParams.delay;
                 if (ringsStem)

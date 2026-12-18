@@ -74,12 +74,23 @@ struct Resonance
     float highpass(float x) { float l, b, h; tick(x, l, b, h); return h; }
 };
 
+// What the drum's own Shape does after its engine, set at each hit.
+struct DrumShape
+{
+    int filter = 0;          // 0 off, 1 LP, 2 BP, 3 HP
+    float cutoff = 0.5f;     // 0..1 (40 Hz .. 18 kHz)
+    float resonance = 0.2f;  // 0..1, 0.2 = the gentle peak it always had
+    float filterEnv = 0.0f;  // -1..1: the cutoff swept down from above (or up from below) with the hit
+    float attack = 0.0f;     // 0..1: a fade-in up to 50 ms, from a click to a swell
+    float crush = 0.0f;      // 0..1: fewer samples and fewer bits
+};
+
 class DrumVoice
 {
 public:
     void prepare(float sampleRate);
-    // filter: 0 off, 1 LP, 2 BP, 3 HP; cutoff 0..1. alive: how much hits differ.
-    void trigger(const DrumSpec& spec, float velocity, float alive, int filter = 0, float cutoff = 0.5f);
+    // alive: how much hits differ.
+    void trigger(const DrumSpec& spec, float velocity, float alive, const DrumShape& shape = {});
     void choke() { choke_ = true; }
     bool active() const { return active_; }
     float pan() const { return spec_.pan; }
@@ -101,7 +112,7 @@ private:
     dsp::Noise noise_ { 0x1234567u };
 
     // Shared engine state (each engine uses what it needs).
-    int pulseRemaining_ = 0, fmPulseRemaining_ = 0, hold_ = 0, bursts_ = 0;
+    int pulseRemaining_ = 0, fmPulseRemaining_ = 0, hold_ = 0, bursts_ = 0, lfsr_ = 1;
     float pulse_ = 0.0f, pulseHeight_ = 0.0f, pulseLp_ = 0.0f, fmPulseLp_ = 0.0f, retrig_ = 0.0f;
     float lpOut_ = 0.0f, toneLp_ = 0.0f, phase_[6] {}, phaseNoise_ = 0.0f;
     float env_[4] {}, coef_[4] {}, envLp_[3] {};
@@ -118,8 +129,11 @@ private:
     std::vector<float> string_;
     int stringWrite_ = 0;
     float stringDelay_ = 100.0f, stringFb_ = 0.9f, stringLp_ = 0.0f, stringDamp_ = 0.5f;
-    // After the engine: the drum's own filter, drive, a DC blocker.
-    int filterMode_ = 0;
+    // After the engine: the drum's own filter (and its sweep), attack, drive, crush, a
+    // DC blocker.
+    int filterMode_ = 0, filterCount_ = 0, crushHold_ = 1, crushCount_ = 0;
+    float filterHz_ = 1000.0f, filterQ_ = 0.9f, sweep_ = 0.0f, sweepEnv_ = 0.0f, sweepCoef_ = 0.0f;
+    float attackGain_ = 1.0f, attackStep_ = 0.0f, crushSample_ = 0.0f, crushSteps_ = 0.0f;
     Resonance filter_;
     dsp::OnePole dc_, velocityTone_;
     bool velocityToneOn_ = false;

@@ -13,8 +13,14 @@ namespace gristo::sound {
 constexpr int kNumDrumVoices = 6; // kick, snare, hihat 1, hihat 2, perc 1, perc 2
 constexpr int kNumSynths = 4;     // one per arp, then the chords (polyphonic)
 constexpr int kChordSynth = 3;
-// Space (see MixParams): its channels (the kit, the synths, Rings) and bands.
-constexpr int kSpaceChannels = kNumSynths + 2, kSpaceBands = 16;
+// Space (see MixParams): its channels (each drum, the synths, Rings) and bands.
+constexpr int kSpaceDrum0 = 0, kSpaceSynth0 = kSpaceDrum0 + kNumDrumVoices, kSpaceRings = kSpaceSynth0 + kNumSynths;
+constexpr int kSpaceChannels = kSpaceRings + 1, kSpaceBands = 16;
+// Space's Time where the cuts let go in 100 ms, as they always did before it had one.
+constexpr float kSpaceDefaultTime = 0.3633f;
+// How long Space's cuts take to let go at a Time setting, in seconds (infinite at 1:
+// a steady EQ).
+float spaceReleaseSeconds(float time);
 
 // New kits and sounds are appended so saved choices keep their meaning.
 enum class Kit : int { Classic = 0, Eight08, Trap, LoFi, Minimal, Reggaeton, House, Techno, Breakbeat, Jungle, Amapiano, Dancehall, Temple, DustySoul, Acoustic, Count };
@@ -51,6 +57,7 @@ enum class DrumEngine : int
     AnalogSnare, SynthSnare, AcousticSnare, CrackSnare, Clap,
     Hat808, Hat909, Cymbal,
     Tom, Cowbell, Shaker, Bell,
+    FmDrum, Marimba, Conga, Rimshot, Zap, Chip, Tabla, Snap,
     Count
 };
 const char* drumEngineName(DrumEngine engine);
@@ -73,6 +80,18 @@ struct DrumTweak
     float bodyTune = 0.0f;  // semitones from the drum's own pitch, -24..24
     float bodyDecay = 0.5f; // 0..1, short and woody .. long and ringing
     int bodyType = 0;       // 0 shell, 1 box, 2 metal, 3 tube, 4 wood, 5 glass
+    // Shape: what happens after the engine.
+    float resonance = 0.2f; // 0..1, the filter's peak; 0.2 = gentle
+    float filterEnv = 0.0f; // -1..1, the cutoff swept with each hit (from above, or from below)
+    float attack = 0.0f;    // 0..1, a fade-in, up to 50 ms
+    float velocity = 0.5f;  // 0..1, how much the hit's velocity counts: 0 every hit full, 1 steeper
+    float crush = 0.0f;     // 0..1, sample rate and bits down
+    // Layer: a second engine struck with the first (a clap on the snare, a sub under
+    // the kick), through the same Shape.
+    int layer = -1;           // -1 none, else a DrumEngine
+    float layerLevel = 0.5f;  // 0..1, 0.5 = as loud as that engine would be on its own
+    float layerTune = 0.0f;   // semitones, -24..24, on top of the drum's tune
+    float layerDecay = 0.5f;  // 0..1, 0.5 = as designed
 };
 
 struct KitParams
@@ -247,10 +266,11 @@ struct MixParams
     bool delayMute = false;
     float reverbLevel = 1.0f;
     bool reverbMute = false;
-    // Space: how much each channel (the kit, the synths in order, Rings) gives way,
-    // band by band, to the sum of the others; the deepest cut and how fast it lets go.
+    // Space: how much each channel (each drum, the synths in order, Rings; see
+    // kSpaceDrum0..) gives way, band by band, to the sum of the others; the deepest cut
+    // and its Time (how long the cuts hold; 1 = a steady EQ, no envelope).
     std::array<float, kSpaceChannels> space {};
-    float spaceDepthDb = 12.0f, spaceSpeed = 0.5f;
+    float spaceDepthDb = 12.0f, spaceTime = kSpaceDefaultTime;
 };
 
 // A one-shot sample that replaces a drum voice's synthesized sound.

@@ -74,9 +74,10 @@ GristoView::GristoView(GristoProcessor& proc)
         setHelp(sampleButtons_[v], juce::String(gristo::voiceName(v)) + " sample",
                 "Load your own one-shot for this drum instead of the kit's sound. Kit Tune, Decay (below 50% = shorter) and level still apply.");
     }
-    for (int t = 0; t < 4; ++t)
+    for (int t = 0; t < 5; ++t)
     {
-        voiceTabs_[t].setButtonText(t == 0 ? "Pattern" : t == 1 ? "Feel" : t == 2 ? "Sound" : "Pads");
+        static const char* const tabNames[5] = { "Pattern", "Feel", "Sound", "Pads", "Shape" };
+        voiceTabs_[t].setButtonText(tabNames[t]);
         voiceTabs_[t].setClickingTogglesState(false);
         voiceTabs_[t].onClick = [this, t] { showVoiceTab(t); };
         addAndMakeVisible(voiceTabs_[t]);
@@ -85,6 +86,8 @@ GristoView::GristoView(GristoProcessor& proc)
     setHelp(voiceTabs_[1], "Feel", "How each drum is played and sent: its share of the humanize, dynamics and swing, its velocity range, MIDI note and channel, your own sample.");
     setHelp(voiceTabs_[2], "Sound", "The sound of the drum selected on the left: tune, decay, tone, punch, noise, drive, pan and its resonant Body.");
     setHelp(voiceTabs_[3], "Pads", "Finger drumming: play the drums from a pad controller or on screen, record what you play into the loop, note repeat.");
+    setHelp(voiceTabs_[kShapeTab], "Shape", "What happens to the selected drum after its engine: its filter and sweep, attack, velocity, crush, "
+                                            "a second engine layered with it, and how much it gives way to the rest of the mix (Yield).");
     {
         const char* const names[10] = { "Tune", "Decay", "Tone", "Punch", "Noise", "Drive", "Pan", "Body", "Body Tune", "Body Decay" };
         const char* const help[10] = {
@@ -108,15 +111,37 @@ GristoView::GristoView(GristoProcessor& proc)
         setupChoice(drumCondition_, p::voiceId(p::voiceCondition, 0), "Plays");
         setupChoice(drumEngine_, p::voiceId(p::drumEngine, 0), "Engine");
         setHelp(drumEngine_.box, "Engine", "What this drum is built from: analog, synth or acoustic kicks and snares, a string-like Crack snare, clap, "
-                                           "808 / 909 hats, a cymbal, tom, cowbell, shaker or bell. Kit's own: whatever the kit uses here.");
+                                           "808 / 909 hats, a cymbal, tom, cowbell, shaker, bell, an FM drum, marimba, conga, rimshot, a zap, "
+                                           "a game console's drum, tabla or a finger snap. Kit's own: whatever the kit uses here.");
         setupChoice(drumFilter_, p::voiceId(p::drumFilter, 0), "Filter");
         setupChoice(drumBodyType_, p::voiceId(p::drumBodyType, 0), "Body");
         setHelp(drumBodyType_.box, "Body type", "What the Body is made of. Shell: a drum's membrane and wooden shell. Box: a cajon-like box, a low air thump under dull panels. "
                                                 "Metal: a struck plate, inharmonic and long. Tube: a tuned pipe (harmonic). The bodies of the kit also ring a little with each other.");
-        setHelp(drumFilter_.box, "Filter", "This drum's own filter, after its engine: low-, band- or high-pass.");
-        setupSmallKnob(drumCutoff_, p::voiceId(p::drumCutoff, 0), "Cutoff");
-        drumCutoff_.label.setJustificationType(juce::Justification::centredLeft);
-        setHelp(drumCutoff_, "Cutoff", "Where this drum's filter sits, from 40 Hz to 18 kHz.");
+        setHelp(drumFilter_.box, "Filter", "This drum's own filter, after its engine: low-, band- or high-pass. Off: Cutoff, Resonance and Env do nothing.");
+        const char* const shapeNames[10] = { "Cutoff", "Resonance", "Filter Env", "Attack", "Velocity",
+                                             "Layer Level", "Layer Tune", "Layer Decay", "Crush", "Yield" };
+        const char* const shapeHelp[10] = {
+            "Where this drum's filter sits, from 40 Hz to 18 kHz (pick the filter type above).",
+            "The filter's peak: gentle at the left, ringing and whistling to the right.",
+            "Sweeps the cutoff with each hit: to the right it starts above and falls (a zap, a wah), to the left it starts below and opens.",
+            "Softens the start: from the engine's own click (left) to a fade-in of 50 ms (a swell, a brushed hit).",
+            "How much the hit's velocity counts. Left: every hit full. Middle: as played. Right: soft hits softer still.",
+            "How loud the Layer is: the middle is as loud as that engine would be on its own.",
+            "Pitch of the Layer, in semitones, on top of this drum's Tune. A sub an octave under the kick: -12.",
+            "Length of the Layer. The middle is the engine's own.",
+            "Fewer samples and fewer bits, for this drum alone: from a little grain to a game console.",
+            "How much this drum gives way, band by band, to the rest of the mix (and the other drums): the middle is the Kit's Yield on the mixer, "
+            "left less, right more. A snare turned up here steps out of the kick's way." };
+        const juce::String shapeIds[10] = { p::drumCutoff, p::drumResonance, p::drumFilterEnv, p::drumAttack, p::drumVelocity,
+                                            p::drumLayerLevel, p::drumLayerTune, p::drumLayerDecay, p::drumCrush, p::drumYield };
+        for (int i = 0; i < 10; ++i)
+        {
+            setupKnob(drumShape_[i], p::voiceId(shapeIds[i], 0), shapeNames[i]);
+            setHelp(drumShape_[i], shapeNames[i], shapeHelp[i]);
+        }
+        setupChoice(drumLayer_, p::voiceId(p::drumLayer, 0), "Layer");
+        setHelp(drumLayer_.box, "Layer", "A second engine struck with this drum and shaped with it: a clap on the snare, a sub or a click on the kick, "
+                                         "a rim on the tom. Off: none.");
         setHelp(drumCondition_.box, "Plays", "When this drum plays at all: every bar, or only in some bars of two or four (a fill every fourth bar, a hit that answers every other bar).");
     }
     setupChoice(timing_, p::timing, "Timing");
@@ -1785,7 +1810,7 @@ void GristoView::showVoiceTab(int tab)
 {
     voiceTab_ = tab;
     const bool drums = page_ == 0;
-    for (int t = 0; t < 4; ++t)
+    for (int t = 0; t < 5; ++t)
         voiceTabs_[t].setColour(juce::TextButton::buttonColourId, t == tab ? colours::accent.withAlpha(0.55f) : colours::panel);
     for (auto* c : padComponents())
         c->setVisible(drums && tab == 3);
@@ -1795,14 +1820,22 @@ void GristoView::showVoiceTab(int tab)
         k.slider.setVisible(drums && tab == 2);
         k.label.setVisible(drums && tab == 2);
     }
-    for (Choice* c : { &drumCondition_, &drumEngine_, &drumFilter_, &drumBodyType_ })
+    for (auto& k : drumShape_)
+    {
+        k.slider.setVisible(drums && tab == kShapeTab);
+        k.label.setVisible(drums && tab == kShapeTab);
+    }
+    for (Choice* c : { &drumCondition_, &drumEngine_, &drumBodyType_ })
     {
         c->box.setVisible(drums && tab == 2);
         c->label.setVisible(drums && tab == 2);
     }
-    drumCutoff_.slider.setVisible(drums && tab == 2);
-    drumCutoff_.label.setVisible(drums && tab == 2);
-    if (drums && tab == 2)
+    for (Choice* c : { &drumFilter_, &drumLayer_ })
+    {
+        c->box.setVisible(drums && tab == kShapeTab);
+        c->label.setVisible(drums && tab == kShapeTab);
+    }
+    if (drums && (tab == 2 || tab == kShapeTab))
         bindDrumSound(selectedPart_ < gristo::kNumVoices ? selectedPart_ : 0);
     for (int v = 0; v < gristo::kNumVoices; ++v)
     {
@@ -1839,9 +1872,17 @@ void GristoView::bindDrumSound(int voice)
     drumFilter_.attachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(st, p::voiceId(p::drumFilter, voice), drumFilter_.box);
     drumBodyType_.attachment.reset();
     drumBodyType_.attachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(st, p::voiceId(p::drumBodyType, voice), drumBodyType_.box);
-    drumCutoff_.attachment.reset();
-    drumCutoff_.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(st, p::voiceId(p::drumCutoff, voice), drumCutoff_.slider);
-    learnables_[&drumCutoff_.slider] = ControlTarget::param(p::voiceId(p::drumCutoff, voice));
+    const juce::String shapeIds[10] = { p::drumCutoff, p::drumResonance, p::drumFilterEnv, p::drumAttack, p::drumVelocity,
+                                        p::drumLayerLevel, p::drumLayerTune, p::drumLayerDecay, p::drumCrush, p::drumYield };
+    for (int i = 0; i < 10; ++i)
+    {
+        const auto id = p::voiceId(shapeIds[i], voice);
+        drumShape_[i].attachment.reset();
+        drumShape_[i].attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(st, id, drumShape_[i].slider);
+        learnables_[&drumShape_[i].slider] = ControlTarget::param(id);
+    }
+    drumLayer_.attachment.reset();
+    drumLayer_.attachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(st, p::voiceId(p::drumLayer, voice), drumLayer_.box);
     drumCondition_.attachment.reset();
     drumCondition_.attachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(st, p::voiceId(p::voiceCondition, voice), drumCondition_.box);
 }
@@ -1857,7 +1898,9 @@ void GristoView::fillTargetMenu(juce::ComboBox& box)
                                                  "synCut", "synRes", "synEnv", "synAtk", "synRel", "synLvl", "synRev", "synDly", "fxSize", "fxFb" };
     static const juce::StringArray perDrum { "fillRnd", "probRnd", "ratch", "swing", "human", "dyn", "len", "dDiv", "cond", "lock", "lvl",
                                              "velMin", "velMax", "dTune", "dDecay", "dTone", "dPunch", "dNoise", "dDrive", "dPan", "dBody",
-                                             "dBodyTune", "dBodyDec", "dBodyType", "dEngine", "dFilter", "dCut", "note", "chan" };
+                                             "dBodyTune", "dBodyDec", "dBodyType", "dEngine", "dFilter", "dCut", "note", "chan",
+                                             "dYield", "dReso", "dFEnv", "dAttack", "dVelo", "dCrush", "dLayer", "dLayLvl", "dLayTune",
+                                             "dLayDec", "padNote" };
     static const juce::StringArray big { "busy", "loose", "wild", "dirt", "grit", "space", "alive", "macro" };
     static const juce::StringArray groove { "mapRnd", "variation", "linear", "patMode", "timing", "feeling", "dynamics",
                                             "shuffleRnd", "feelRnd", "humanizeLock" };
@@ -2177,7 +2220,7 @@ void GristoView::paint(juce::Graphics& g)
         {
             g.setColour(voiceColours[v]);
             g.drawText(gristo::voiceName(v), kVoiceX0 + v * kVoiceColW, py + 22, kVoiceColW, 16, juce::Justification::centred);
-            if (v == selectedPart_) // the drum picked in the strip
+            if (v == selectedPart_ && voiceTab_ != 2 && voiceTab_ != kShapeTab) // the drum picked in the strip (its own column)
             {
                 g.setColour(voiceColours[v].withAlpha(0.08f));
                 // On the Pads tab only down to its per-drum rows (the controls under them are for every drum).
@@ -2188,12 +2231,13 @@ void GristoView::paint(juce::Graphics& g)
         static const char* const patternRows[] = { "Fill", "Random", "Probability", "Random", "Ratchet", "Length / clock" };
         static const char* const playRows[] = { "Humanize", "Dynamics", "Swing", "Velocity", "Note", "Channel", "Sample" };
         const int count = voiceTab_ == 0 ? 6 : voiceTab_ == 1 ? 7 : 0;
-        if (voiceTab_ == 2)
+        if (voiceTab_ == 2 || voiceTab_ == kShapeTab)
         {
             const int voice = selectedPart_ < gristo::kNumVoices ? selectedPart_ : 0;
             g.setColour(voiceColours[voice]);
             g.setFont(juce::FontOptions(15.0f, juce::Font::bold));
-            g.drawText(juce::String(gristo::voiceName(voice)) + " sound", px + 326, py + 48, 300, 20, juce::Justification::centredLeft);
+            g.drawText(juce::String(gristo::voiceName(voice)) + (voiceTab_ == 2 ? " sound" : " shape"), px + 326, py + 48, 120, 20,
+                       juce::Justification::centredLeft);
             g.setColour(colours::dim);
             g.setFont(juce::FontOptions(11.5f));
             g.drawText("Pick another drum on the left. Right-click a knob to modulate it.", px + 326, py + 380, 470, 16, juce::Justification::centredLeft);
@@ -2477,20 +2521,24 @@ void GristoView::resized()
     voiceTabs_[0].setBounds(px + 308 + 76, py + 5, 70, 18);
     voiceTabs_[1].setBounds(px + 308 + 150, py + 5, 56, 18);
     voiceTabs_[2].setBounds(px + 308 + 210, py + 5, 60, 18);
-    voiceTabs_[3].setBounds(px + 308 + 274, py + 5, 52, 18);
+    voiceTabs_[kShapeTab].setBounds(px + 308 + 274, py + 5, 58, 18);
+    voiceTabs_[3].setBounds(px + 308 + 336, py + 5, 52, 18);
     layoutPads();
     for (int i = 0; i < 10; ++i)
+    {
         placeKnob(drumSound_[i], { px + 322 + (i % 5) * 96, py + 78 + (i / 5) * 132, 90, 118 });
+        placeKnob(drumShape_[i], { px + 322 + (i % 5) * 96, py + 78 + (i / 5) * 132, 90, 118 });
+    }
     drumBodyType_.label.setBounds(px + 456, py + 46, 36, 22);
     drumBodyType_.box.setBounds(px + 492, py + 44, 100, 26);
     drumEngine_.label.setBounds(px + 602, py + 46, 46, 22);
     drumEngine_.box.setBounds(px + 648, py + 44, 144, 26);
     drumCondition_.label.setBounds(px + 326, py + 348, 44, 26);
     drumCondition_.box.setBounds(px + 372, py + 348, 150, 26);
-    drumFilter_.label.setBounds(px + 540, py + 348, 40, 26);
-    drumFilter_.box.setBounds(px + 582, py + 348, 112, 26);
-    drumCutoff_.slider.setBounds(px + 702, py + 345, 40, 32);
-    drumCutoff_.label.setBounds(px + 744, py + 348, 50, 26);
+    drumFilter_.label.setBounds(px + 452, py + 46, 40, 22);
+    drumFilter_.box.setBounds(px + 492, py + 44, 100, 26);
+    drumLayer_.label.setBounds(px + 602, py + 46, 46, 22);
+    drumLayer_.box.setBounds(px + 648, py + 44, 144, 26);
     // Voices matrix: one column per voice, one row per parameter
     for (int v = 0; v < gristo::kNumVoices; ++v)
     {
@@ -2569,7 +2617,7 @@ void GristoView::resized()
     }
     // Yield's own two, where the returns (which don't yield) have their Yield row.
     placeSmallKnob(spaceDepth_, px + kMixX0 + 7 * kMixColW + kMixColW / 2 - 22, py + 226);
-    placeSmallKnob(spaceSpeed_, px + kMixX0 + 8 * kMixColW + kMixColW / 2 - 22, py + 226);
+    placeSmallKnob(spaceTime_, px + kMixX0 + 8 * kMixColW + kMixColW / 2 - 22, py + 226);
     mixerNote_.setBounds(px + 16, py + kPageH - 44, kPageW - 32, 36);
     // Rings page
     {

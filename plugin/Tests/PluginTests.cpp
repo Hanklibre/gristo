@@ -1412,10 +1412,11 @@ TEST("plugin: Space's knobs reach the mixer, its cuts reach the display, and it 
     setParam(*proc, p::yieldRings, 0.4f);
     setParam(*proc, p::yieldDepth, 18.0f);
     const snd::MixParams mix = p::readMixParams(proc->state);
-    CHECK(std::abs(mix.space[0] - 0.2f) < 1e-3f);
-    CHECK(std::abs(mix.space[1 + snd::kChordSynth] - 0.7f) < 1e-3f);
-    CHECK(std::abs(mix.space[snd::kSpaceChannels - 1] - 0.4f) < 1e-3f);
-    CHECK(mix.space[1] == 0.0f);
+    for (int v = 0; v < gristo::kNumVoices; ++v)
+        CHECK(std::abs(mix.space[snd::kSpaceDrum0 + v] - 0.2f) < 1e-3f); // every drum yields as the kit
+    CHECK(std::abs(mix.space[snd::kSpaceSynth0 + snd::kChordSynth] - 0.7f) < 1e-3f);
+    CHECK(std::abs(mix.space[snd::kSpaceRings] - 0.4f) < 1e-3f);
+    CHECK(mix.space[snd::kSpaceSynth0] == 0.0f);
     CHECK(std::abs(mix.spaceDepthDb - 18.0f) < 0.05f);
     // Every part yielding while the drums and arps play: it ducks somewhere, stays finite.
     for (int synth = 0; synth < snd::kNumSynths; ++synth)
@@ -1428,6 +1429,76 @@ TEST("plugin: Space's knobs reach the mixer, its cuts reach the display, and it 
     for (const auto& cut : proc->displaySpaceCut)
         deepest = std::min(deepest, cut.load());
     CHECK(deepest < -0.5f);
+}
+
+TEST("plugin: each drum yields as the kit does give or take its own knob; Time reaches the mixer; an old Speed carries over")
+{
+    namespace snd = gristo::sound;
+    auto proc = makeProcessor();
+    setParam(*proc, p::yieldKit, 0.4f);
+    setParam(*proc, p::voiceId(p::drumYield, 1), 1.0f); // the snare: as much again
+    setParam(*proc, p::voiceId(p::drumYield, 0), 0.0f); // the kick: none
+    setParam(*proc, p::yieldTime, 1.0f);
+    const snd::MixParams mix = p::readMixParams(proc->state);
+    CHECK(std::abs(mix.space[snd::kSpaceDrum0 + 1] - 1.0f) < 1e-3f);
+    CHECK(mix.space[snd::kSpaceDrum0] == 0.0f);
+    CHECK(std::abs(mix.space[snd::kSpaceDrum0 + 2] - 0.4f) < 1e-3f);
+    CHECK(mix.space[snd::kSpaceSynth0] == 0.0f);
+    CHECK(mix.spaceTime == 1.0f);
+    CHECK(proc->state.getParameter(p::yieldTime)->getText(1.0f, 16) == juce::String(juce::CharPointer_UTF8("\xe2\x88\x9e")));
+
+    // A project saved with Yield's Speed (and no Time): its release is kept.
+    juce::MemoryBlock state;
+    proc->getStateInformation(state);
+    auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
+    CHECK(xml != nullptr);
+    if (xml == nullptr)
+        return;
+    for (auto* child = xml->getFirstChildElement(); child != nullptr;)
+    {
+        auto* next = child->getNextElement();
+        if (child->getStringAttribute("id") == p::yieldTime)
+            xml->removeChildElement(child, true);
+        else if (child->getStringAttribute("id") == p::yieldSpeed)
+            child->setAttribute("value", 1.0); // 25 ms
+        child = next;
+    }
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary(*xml, old);
+    GristoProcessor loaded;
+    loaded.setStateInformation(old.getData(), static_cast<int>(old.getSize()));
+    CHECK(std::abs(snd::spaceReleaseSeconds(p::readMixParams(loaded.state).spaceTime) - 0.025f) < 0.001f);
+}
+
+TEST("plugin: a drum's Shape and Layer reach the kit, and a layered, shaped kit plays")
+{
+    namespace snd = gristo::sound;
+    auto proc = makeProcessor();
+    setParam(*proc, p::voiceId(p::drumResonance, 1), 0.8f);
+    setParam(*proc, p::voiceId(p::drumFilterEnv, 1), -0.5f);
+    setParam(*proc, p::voiceId(p::drumAttack, 1), 0.3f);
+    setParam(*proc, p::voiceId(p::drumVelocity, 1), 0.0f);
+    setParam(*proc, p::voiceId(p::drumCrush, 1), 0.6f);
+    setParam(*proc, p::voiceId(p::drumLayer, 1), 1.0f + static_cast<float>(snd::DrumEngine::Clap));
+    setParam(*proc, p::voiceId(p::drumLayerLevel, 1), 0.7f);
+    setParam(*proc, p::voiceId(p::drumLayerTune, 1), -5.0f);
+    setParam(*proc, p::voiceId(p::drumFilter, 1), 1.0f);
+    const snd::KitParams kit = p::readKitParams(proc->state);
+    const auto& t = kit.voice[1];
+    CHECK(std::abs(t.resonance - 0.8f) < 1e-3f && std::abs(t.filterEnv + 0.5f) < 1e-3f && std::abs(t.attack - 0.3f) < 1e-3f);
+    CHECK(t.velocity == 0.0f && std::abs(t.crush - 0.6f) < 1e-3f);
+    CHECK(t.layer == static_cast<int>(snd::DrumEngine::Clap));
+    CHECK(std::abs(t.layerLevel - 0.7f) < 1e-3f && std::abs(t.layerTune + 5.0f) < 0.05f);
+    CHECK(kit.voice[0].layer == -1);
+    // Every drum on a new engine with a layer from the new ones: it plays, finite.
+    for (int v = 0; v < gristo::kNumVoices; ++v)
+    {
+        setParam(*proc, p::voiceId(p::drumEngine, v), 1.0f + static_cast<float>(static_cast<int>(snd::DrumEngine::FmDrum) + v));
+        setParam(*proc, p::voiceId(p::drumLayer, v), 1.0f + static_cast<float>(static_cast<int>(snd::DrumEngine::Tabla) + v % 2));
+    }
+    proc->pump(2);
+    const Run run = play(*proc, 600);
+    CHECK(run.nonFinite == 0 && run.peak > 0.01f && run.peak <= 1.0f);
 }
 
 namespace {

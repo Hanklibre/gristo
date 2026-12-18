@@ -80,6 +80,32 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
   arps), the arps on channels 1, 2 and 4 (3 is the chords) with an Out Shift each, plus the built-in
   sounds, so it makes sound straight away.
 
+### Drums re-voiced, eight new engines, a Shape tab, Yield per drum
+
+* **Every engine re-voiced against recordings** of the drums it stands for (808, 909
+  and acoustic kits from the Dirt-Samples library): 808 hats around 10 kHz with the
+  open hat's knee, the 909's 6-bit grit, a new cymbal, acoustic kicks, snares and toms
+  with eight membrane modes, a beater and a room. All kits re-balanced to the loudness
+  they had.
+* **Eight new engines:** FM Drum (two operators, a falling index and pitch), Marimba
+  (a tuned bar, the mallet as hard as Punch), Conga (fit to the 808's), Rimshot (the
+  808's two resonators and a crack), Zap, Chip (a game console's square and stepped
+  noise, in 4 bits), Tabla (harmonic head modes, rim to centre with Tone, a glide
+  under the palm) and Snap (fingers).
+* **Shape**, a new tab beside Sound for the selected drum: Filter (type), Cutoff,
+  **Resonance**, **Filter Env** (the cutoff swept down from above or up from below with
+  each hit), **Attack** (up to a 50 ms swell), **Velocity** (from every hit full to
+  soft hits softer still), **Crush** (fewer samples and bits for that drum alone) and a
+  **Layer**: a second engine struck with the drum, with its own level, tune and
+  decay (a clap on the snare, a sub under the kick).
+* **Yield per drum:** each drum is now a Yield channel of its own, so a snare can step
+  out of the kick's way inside the kit as well as a bass out of the whole kit's. The
+  kit's knob on the mixer sets them all; each drum's **Yield** on its Shape tab moves
+  it either way. The mixer's kit bars show the deepest cut of any drum.
+* **Yield Time** replaces Speed: how long the cuts hold, from 10 ms (they breathe with
+  every hit) to 3 s, and at the top (**∞**) no envelope at all: a steady EQ drawn from
+  the long-run balance of the mix. Projects saved with Speed keep their release.
+
 ### Finger drumming: pads, recording, note repeat
 
 * **Pads tab** on the drums' Voices panel. Six pads to click or tap (nearer the top is
@@ -121,7 +147,7 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
   sum of all the *other* channels and pulls a band down where they outweigh it, so
   the bass steps out of the kick's way for the length of the hit and the pad clears
   the lead's frequencies, while whatever dominates a band keeps it. Yield sets how
-  much each channel gives way (0: it stands its ground); Depth and Speed are shared.
+  much each channel gives way (0: it stands its ground); Depth and Time are shared.
   Bars under each knob show the cuts. No latency; off until you turn it up.
 * **808 hats** on the machine's own six square oscillators (205-800 Hz), band-passed
   around 7 kHz into its lopsided VCA. Denser and more metallic, without aliasing.

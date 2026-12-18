@@ -127,5 +127,21 @@ Round of 16 Dec 2026 (Vintage voice, Yield, 808 metal):
 - Engineering: Yield is header-only real-time code (no allocation, fixed bands,
   cuts updated every 16 samples) and costs nothing while every Yield is at 0.
 
+Round of 18 Dec 2026 (drums re-voiced, new engines, Shape, Yield per drum):
+
+- UX 9 (one home per control): the drum's filter moved from the Sound tab to the new
+  Shape tab, beside the knobs that act on it (Resonance, Filter Env); the Sound tab
+  keeps the engine and its own controls. A drum's own Yield sits on its Shape tab and
+  is an offset from the kit's knob on the mixer (the middle reads "Kit"), so the mixer
+  stays the one place to set the kit as a whole.
+- UX 13 (visibility): the kit's Yield bars show the deepest cut of any of its drums.
+  Yield Time reads in ms / s and its top reads ∞.
+- Sound quality: every drum engine fit against recordings (a tool, `gristo_drums`,
+  renders any drum or bare spec); new engines are level-matched and tested to end.
+- Engineering: drums are Space channels 0..5 (`kSpaceDrum0`, `kSpaceSynth0`,
+  `kSpaceRings`), analysed as they will sound after the kit bus. Everything yielding
+  costs about 6 % of a core more; nothing yielding, nothing. Layers are a second
+  preallocated voice per drum.
+
 Still open: the tablet layout (5), juxtaposing two patterns side by side (UX 14), host
 sync status at a glance (UX 6), splitting `paint` and `resized` by page.

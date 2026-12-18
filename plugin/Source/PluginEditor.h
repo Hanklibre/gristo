@@ -123,7 +123,10 @@ private:
     Knob voiceDynamics_[gristo::kNumVoices];
     Knob voiceRatchet_[gristo::kNumVoices], voiceSwing_[gristo::kNumVoices];
     std::unique_ptr<NumberSelector> voiceLengths_[gristo::kNumVoices], voiceDivides_[gristo::kNumVoices];
-    juce::TextButton voiceTabs_[4]; // Pattern (what plays) / Feel (how it is played and sent) / Sound (the selected drum) / Pads
+    // Pattern (what plays) / Feel (how it is played and sent) / Sound and Shape (the selected
+    // drum) / Pads. Shape sits beside Sound on screen; its index is the newest.
+    static constexpr int kShapeTab = 4;
+    juce::TextButton voiceTabs_[5];
     // Pads tab: finger drumming (see EditorPads.cpp)
     std::array<DrumPad, gristo::kNumVoices> drumPads_;
     std::array<std::unique_ptr<NoteSelector>, gristo::kNumVoices> padNotes_;
@@ -138,10 +141,9 @@ private:
     void updatePads();
     void paintPads(juce::Graphics& g);
     std::vector<juce::Component*> padComponents();
-    // Sound tab: one set of knobs, bound to the drum selected in the part strip.
-    Knob drumSound_[10];
-    Choice drumCondition_, drumEngine_, drumFilter_, drumBodyType_;
-    Knob drumCutoff_;
+    // Sound and Shape tabs: one set of knobs each, bound to the drum selected in the part strip.
+    Knob drumSound_[10], drumShape_[10];
+    Choice drumCondition_, drumEngine_, drumFilter_, drumBodyType_, drumLayer_;
     int soundVoice_ = -1;
     void bindDrumSound(int voice);
     void showKnobMenu(juce::Slider& knob);
@@ -337,10 +339,10 @@ private:
         Toggle pre, mute, solo;
         bool hasReverb = false, hasDelay = false, hasBeads = false, hasSpace = false, hasPre = false, hasLevel = false, hasMute = false,
              hasSolo = false;
-        int spaceChannel = -1;
+        int spaceChannel = -1, spaceCount = 1;
     };
     std::array<MixStrip, kMixStrips> mixStrips_;
-    Knob spaceDepth_, spaceSpeed_;
+    Knob spaceDepth_, spaceTime_;
     std::array<float, gristo::sound::kSpaceChannels * gristo::sound::kSpaceBands> spaceShown_ {}; // the cuts last drawn
     juce::Rectangle<int> spaceMeterBounds(int strip) const;
     void paintSpaceMeters(juce::Graphics& g);

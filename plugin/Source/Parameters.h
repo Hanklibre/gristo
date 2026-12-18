@@ -219,7 +219,19 @@ inline const juce::String yieldKit = "yldKit";
 inline const juce::String yieldSynth = "yldSyn"; // + synth index
 inline const juce::String yieldRings = "yldRings";
 inline const juce::String yieldDepth = "yldDepth";
-inline const juce::String yieldSpeed = "yldSpeed";
+inline const juce::String yieldSpeed = "yldSpeed"; // unused since yieldTime; old states are carried over
+inline const juce::String yieldTime = "yldTime";   // how long the cuts hold; the top is a steady EQ
+inline const juce::String drumYield = "dYield";    // + drum: against the kit's Yield, 0.5 = the same
+// Each drum's Shape (after its engine) and its Layer, a second engine struck with it
+inline const juce::String drumResonance = "dReso";
+inline const juce::String drumFilterEnv = "dFEnv";
+inline const juce::String drumAttack = "dAttack";
+inline const juce::String drumVelocity = "dVelo";
+inline const juce::String drumCrush = "dCrush";
+inline const juce::String drumLayer = "dLayer";
+inline const juce::String drumLayerLevel = "dLayLvl";
+inline const juce::String drumLayerTune = "dLayTune";
+inline const juce::String drumLayerDecay = "dLayDec";
 // Pads: finger drumming from MIDI pads (or the on-screen ones) into the drums
 inline const juce::String padRecord = "padRec";     // overdubs what is played while the song runs
 inline const juce::String padRepeat = "padRpt";     // note repeat: a held pad rolls at padRate

@@ -4,6 +4,7 @@
 #include "../sound/src/Dsp.h"
 #include "../sound/src/Synth.h"
 #include "../sound/src/Fx.h"
+#include "../sound/src/Drums.h"
 #include "../sound/src/Space.h"
 
 #include <algorithm>
@@ -2062,7 +2063,7 @@ std::vector<float> spaceBass(float bassYield, float kitLevel, Space* out = nullp
     space.prepare(static_cast<float>(kRate));
     std::array<float, Space::kChannels> yield {};
     yield[1] = bassYield;
-    space.setParams(yield, 12.0f, 0.5f);
+    space.setParams(yield, 12.0f, kSpaceDefaultTime);
     std::vector<float> tail;
     const int n = static_cast<int>(kRate * 1.5);
     for (int i = 0; i < n; ++i)
@@ -2106,7 +2107,7 @@ TEST("sound: Space at rest changes nothing, and stays bounded with everything yi
     // Nothing yields: every sample passes untouched.
     Space space;
     space.prepare(static_cast<float>(kRate));
-    space.setParams({}, 24.0f, 1.0f);
+    space.setParams({}, 24.0f, 0.0f);
     bool exact = true;
     for (int i = 0; i < 4800; ++i)
     {
@@ -2133,7 +2134,7 @@ TEST("sound: Space at rest changes nothing, and stays bounded with everything yi
         MixParams mix;
         mix.space.fill(yield);
         mix.spaceDepthDb = 24.0f;
-        mix.spaceSpeed = 1.0f;
+        mix.spaceTime = 0.0f;
         e.setMix(mix);
         Rendered out;
         for (int bar = 0; bar < 4; ++bar)
@@ -2153,6 +2154,186 @@ TEST("sound: Space at rest changes nothing, and stays bounded with everything yi
     CHECK(spaced.finite);
     CHECK(spaced.rms(0, spaced.left.size()) <= plain.rms(0, plain.left.size()) * 1.01f);
     CHECK(spaced.rms(0, spaced.left.size()) > plain.rms(0, plain.left.size()) * 0.3f);
+}
+
+TEST("sound: Space's Time: 10 ms to 3 s, then a steady EQ with no envelope")
+{
+    CHECK(std::abs(Space::releaseSeconds(0.0f) - 0.01f) < 1e-4f);
+    CHECK(std::abs(Space::releaseSeconds(kSpaceDefaultTime) - 0.1f) < 0.002f);
+    CHECK(std::abs(Space::releaseSeconds(0.9f) - 3.0f) < 0.01f);
+    CHECK(std::isinf(Space::releaseSeconds(1.0f)));
+    // A kick of 100 ms every half second over a steady bass that yields: at the shortest
+    // Time the bass's low end pumps with the kick; at the top it is held at one depth.
+    auto swing = [](float time) {
+        Space space;
+        space.prepare(static_cast<float>(kRate));
+        std::array<float, Space::kChannels> yield {};
+        yield[1] = 1.0f;
+        space.setParams(yield, 12.0f, time);
+        float lo = 0.0f, hi = -100.0f;
+        const int n = static_cast<int>(kRate * 4.0);
+        for (int i = 0; i < n; ++i)
+        {
+            const double t = i / kRate;
+            space.beginSample();
+            const bool hit = std::fmod(t, 0.5) < 0.1;
+            float kl = hit ? 0.5f * static_cast<float>(std::sin(2.0 * kPi * 60.0 * t)) : 0.0f, kr = kl;
+            float bl = 0.1f * static_cast<float>(std::sin(2.0 * kPi * 60.0 * t)), br = bl;
+            if (hit)
+                space.process(0, kl, kr);
+            space.process(1, bl, br);
+            if (i > n - static_cast<int>(kRate))
+            {
+                lo = std::min(lo, space.cutDb(1, 1));
+                hi = std::max(hi, space.cutDb(1, 1));
+            }
+        }
+        return std::make_pair(lo, hi);
+    };
+    const auto pumping = swing(0.0f), steady = swing(1.0f);
+    CHECK(pumping.first < -8.0f && pumping.second > -1.0f);
+    CHECK(steady.first < -3.0f);                  // it does cut, from the kick's average...
+    CHECK(steady.second - steady.first < 1.0f);   // ...and holds still between the hits
+}
+
+TEST("sound: Space: each drum is its own channel, so a snare can give way to the kick")
+{
+    auto render = [](float snareYield, SoundEngine& e) {
+        dryEngine(e);
+        KitParams kp;
+        kp.reverbSend = 0.0f;
+        e.setKit(kp);
+        MixParams mix;
+        mix.space[kSpaceDrum0 + 1] = snareYield;
+        mix.spaceDepthDb = 18.0f;
+        e.setMix(mix);
+        Rendered out;
+        for (int beat = 0; beat < 4; ++beat)
+        {
+            e.triggerDrum(0, 1.0f);
+            e.triggerDrum(1, 1.0f);
+            renderInto(e, out, 0.03);
+            float low = 0.0f;
+            for (int b = 0; b < 5; ++b)
+                low = std::min(low, e.spaceCutDb(kSpaceDrum0 + 1, b));
+            if (beat == 3)
+            {
+                CHECK_MSG(snareYield == 0.0f ? low == 0.0f : low < -3.0f, "snare's low cut " << low << " dB");
+                for (int b = 0; b < kSpaceBands; ++b)
+                    CHECK(e.spaceCutDb(kSpaceDrum0, b) == 0.0f); // the kick stands its ground
+            }
+            renderInto(e, out, 0.47);
+        }
+        return out;
+    };
+    SoundEngine plain, yielding;
+    const auto a = render(0.0f, plain), b = render(1.0f, yielding);
+    CHECK(b.finite);
+    CHECK(b.rms(0, b.left.size()) < a.rms(0, a.left.size()));
+}
+
+namespace {
+// One hit of a drum with its tweak, dry, alive off.
+Rendered drumHit(int voice, const DrumTweak& tweak, float velocity = 0.9f, double seconds = 0.8)
+{
+    SoundEngine e;
+    dryEngine(e);
+    CharacterParams c;
+    c.dirt = 0.0f;
+    c.alive = 0.0f;
+    e.setCharacter(c);
+    KitParams kp;
+    kp.reverbSend = 0.0f;
+    kp.voice[static_cast<size_t>(voice)] = tweak;
+    e.setKit(kp);
+    e.triggerDrum(voice, velocity);
+    Rendered out;
+    renderInto(e, out, seconds);
+    return out;
+}
+} // namespace
+
+TEST("sound: the new engines play on every drum, end, and sit at a drum's level")
+{
+    const double kick = momentaryLoudness(drumHit(0, DrumTweak {}));
+    for (int engine = static_cast<int>(DrumEngine::FmDrum); engine < static_cast<int>(DrumEngine::Count); ++engine)
+        for (int v = 0; v < kNumDrumVoices; ++v)
+        {
+            DrumTweak t;
+            t.engine = engine;
+            const auto name = drumEngineName(static_cast<DrumEngine>(engine));
+            const auto out = drumHit(v, t, 0.9f, 3.0);
+            CHECK_MSG(out.finite && out.peak < 1.0f, name << " on drum " << v << " peak " << out.peak);
+            const double loud = momentaryLoudness(out);
+            CHECK_MSG(loud > kick - 12.0 && loud < kick + 3.0, name << " on drum " << v << " at " << loud - kick << " LU from the kick");
+            // It ends: the last half second is silent.
+            CHECK_MSG(out.rms(out.left.size() - static_cast<size_t>(kRate / 2), out.left.size()) < 1e-4f, name << " on drum " << v << " rings on");
+        }
+}
+
+TEST("sound: a drum's Shape: attack softens the start, velocity can flatten, crush steps, the filter sweeps, a layer adds")
+{
+    // On the voice itself (the kit bus after it smooths and colours).
+    auto voice = [](const DrumShape& shape) {
+        DrumVoice d;
+        d.prepare(static_cast<float>(kRate));
+        d.trigger(kitPatch(Kit::Eight08).voices[1], 0.9f, 0.0f, shape);
+        std::vector<float> out(4800);
+        for (auto& x : out)
+            x = d.tick();
+        return out;
+    };
+    auto onset = [](const std::vector<float>& x) {
+        double sum = 0.0;
+        for (size_t i = 0; i < static_cast<size_t>(0.003 * kRate); ++i)
+            sum += static_cast<double>(x[i]) * x[i];
+        return sum;
+    };
+    DrumShape slow;
+    slow.attack = 1.0f;
+    CHECK(onset(voice(slow)) < onset(voice(DrumShape {})) * 0.05);
+    DrumShape crushed;
+    crushed.crush = 1.0f;
+    const auto c = voice(crushed);
+    int same = 0;
+    for (size_t i = 1; i < 2000; ++i)
+        same += c[i] == c[i - 1] ? 1 : 0;
+    CHECK(same > 1500);
+
+    DrumTweak plain;
+
+    // Velocity at 0: a soft hit as loud as a hard one; at 1 softer than as played.
+    DrumTweak flat;
+    flat.velocity = 0.0f;
+    CHECK(std::abs(drumHit(1, flat, 0.3f).peak - drumHit(1, flat, 1.0f).peak) < 0.02f);
+    DrumTweak steep;
+    steep.velocity = 1.0f;
+    CHECK(momentaryLoudness(drumHit(1, steep, 0.5f)) < momentaryLoudness(drumHit(1, plain, 0.5f)) - 3.0);
+
+    // A low-pass swept from above: brighter at the start than the same filter standing still.
+    auto bright = [](const Rendered& r) {
+        double all = 0.0, diff = 0.0;
+        for (size_t i = 1; i < r.left.size() && i < static_cast<size_t>(0.04 * kRate); ++i)
+        {
+            all += static_cast<double>(r.left[i]) * r.left[i];
+            diff += static_cast<double>(r.left[i] - r.left[i - 1]) * (r.left[i] - r.left[i - 1]);
+        }
+        return diff / std::max(all, 1e-12);
+    };
+    DrumTweak still;
+    still.filter = 1;
+    still.cutoff = 0.3f;
+    DrumTweak swept = still;
+    swept.filterEnv = 1.0f;
+    CHECK(bright(drumHit(1, swept)) > bright(drumHit(1, still)) * 2.0);
+
+    // A layer: a clap struck with the kick makes it louder; at level 0 it is gone.
+    DrumTweak layered;
+    layered.layer = static_cast<int>(DrumEngine::Clap);
+    const double kick = momentaryLoudness(drumHit(0, plain));
+    CHECK(momentaryLoudness(drumHit(0, layered)) > kick + 0.5);
+    layered.layerLevel = 0.0f;
+    CHECK(std::abs(momentaryLoudness(drumHit(0, layered)) - kick) < 0.01);
 }
 
 TEST("sound: the 808 hat is the machine's metal: its energy in the 808's band, nothing folded back")

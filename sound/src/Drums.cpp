@@ -181,6 +181,14 @@ float engineGain(E e)
         case E::Cowbell: return 0.5f;
         case E::Shaker: return 1.4f;
         case E::Bell: return 0.5f;
+        case E::FmDrum: return 1.0f;
+        case E::Marimba: return 0.6f;
+        case E::Conga: return 1.0f;
+        case E::Rimshot: return 1.0f;
+        case E::Zap: return 0.9f;
+        case E::Chip: return 0.6f;
+        case E::Tabla: return 0.7f;
+        case E::Snap: return 1.0f;
         default: return 1.0f;
     }
 }
@@ -212,6 +220,14 @@ const char* drumEngineName(DrumEngine engine)
         case E::Cowbell: return "Cowbell";
         case E::Shaker: return "Shaker";
         case E::Bell: return "Bell";
+        case E::FmDrum: return "FM Drum";
+        case E::Marimba: return "Marimba";
+        case E::Conga: return "Conga";
+        case E::Rimshot: return "Rimshot";
+        case E::Zap: return "Zap";
+        case E::Chip: return "Chip";
+        case E::Tabla: return "Tabla";
+        case E::Snap: return "Snap";
         default: return "";
     }
 }
@@ -269,6 +285,18 @@ DrumSpec engineShape(DrumEngine engine, int voice)
         case E::Cowbell: return spec(engine, 540.0f, 0.5f, 0.4f, 0.5f, 0.5f);
         case E::Shaker: return spec(engine, 6500.0f, 0.5f, 0.3f, 0.5f, 0.5f);
         case E::Bell: return spec(engine, 700.0f, 0.5f, 0.6f, 0.5f, 0.4f);
+        case E::FmDrum: return voice == 0 ? spec(engine, 52.0f, 0.4f, 0.55f, 0.6f, 0.3f, 1.2f)
+                                          : spec(engine, voice == 1 ? 190.0f : voice < 4 ? 900.0f : 260.0f, 0.5f, voice == 3 ? 0.55f : 0.35f, 0.5f, 0.6f);
+        case E::Marimba: return spec(engine, voice == 0 ? 110.0f : voice == 5 ? 392.0f : 262.0f, 0.5f, 0.5f, 0.5f, 0.4f);
+        case E::Conga: return spec(engine, voice == 0 ? 120.0f : voice == 5 ? 260.0f : 410.0f, 0.2f, 0.53f, 0.8f, 0.3f);
+        case E::Rimshot: return spec(engine, 455.0f, 0.5f, 0.3f, 0.6f, 0.5f, 1.5f);
+        case E::Zap: return spec(engine, voice == 0 ? 50.0f : 160.0f, 0.5f, 0.45f, 0.6f, 0.2f);
+        case E::Chip: // a kick, a snare, hats and blips: each its own level (a square and a hiss weigh very differently)
+            return spec(engine, voice == 0 ? 60.0f : voice == 1 ? 180.0f : voice <= 3 ? 2000.0f : 440.0f, voice >= 2 && voice <= 3 ? 0.85f : 0.5f,
+                        voice == 3 ? 0.6f : 0.35f, 0.5f, voice == 0 ? 0.1f : voice == 1 ? 0.6f : voice <= 3 ? 0.9f : 0.2f, 1.0f,
+                        voice == 0 ? 3.1f : voice == 1 ? 3.7f : voice <= 3 ? 1.0f : 2.0f);
+        case E::Tabla: return spec(engine, voice == 0 ? 95.0f : 380.0f, 0.6f, 0.45f, 0.5f, 0.5f);
+        case E::Snap: return spec(engine, 2200.0f, 0.5f, 0.35f, 0.5f, 0.5f);
         default: return spec(E::AnalogKick, 50.0f, 0.4f, 0.6f, 0.5f, 0.2f);
     }
 }
@@ -295,9 +323,17 @@ DrumSpec engineDefault(DrumEngine engine, int voice)
         { 0.687f, 0.682f },
         { 0.841f, 1.507f },
         { 0.877f, 1.042f },
-        { 0.450f, 0.523f } };
+        { 0.450f, 0.523f },
+        { 1.0f, 0.75f }, // FM drum
+        { 1.0f, 1.0f },  // marimba
+        { 1.0f, 1.0f },  // conga
+        { 0.9f, 0.9f },  // rimshot
+        { 1.0f, 1.0f },  // zap
+        { 1.0f, 0.85f }, // chip
+        { 1.15f, 1.15f },// tabla
+        { 1.0f, 1.0f } };// snap
     DrumSpec s = engineShape(engine, voice);
-    s.gain = levels[std::clamp(static_cast<int>(engine), 0, static_cast<int>(E::Count) - 1)][voice == 3 ? 1 : 0];
+    s.gain *= levels[std::clamp(static_cast<int>(engine), 0, static_cast<int>(E::Count) - 1)][voice == 3 ? 1 : 0];
     return s;
 }
 
@@ -316,12 +352,13 @@ bool DrumVoice::tonal() const
         case E::Hat909:
         case E::Cymbal:
         case E::Shaker:
+        case E::Snap:
         case E::Clap: return false;
         default: return true;
     }
 }
 
-void DrumVoice::trigger(const DrumSpec& s, float velocity, float alive, int filter, float cutoff)
+void DrumVoice::trigger(const DrumSpec& s, float velocity, float alive, const DrumShape& shape)
 {
     if (string_.empty())
         prepare(sampleRate_);
@@ -353,12 +390,27 @@ void DrumVoice::trigger(const DrumSpec& s, float velocity, float alive, int filt
     velocityToneOn_ = toneHz < 16000.0f;
     velocityTone_.reset();
     velocityTone_.setLowpass(toneHz, sr);
-    filterMode_ = std::clamp(filter, 0, 3);
+    filterMode_ = std::clamp(shape.filter, 0, 3);
+    filterHz_ = 40.0f * std::pow(450.0f, dsp::clamp01(shape.cutoff));
+    filterQ_ = 0.9f * std::pow(16.0f, dsp::clamp01(shape.resonance) - 0.2f);
+    // The sweep: up to four octaves, gone over about the drum's own length.
+    sweep_ = std::clamp(shape.filterEnv, -1.0f, 1.0f) * 4.0f;
+    sweepEnv_ = 1.0f;
+    sweepCoef_ = std::pow(dsp::decayCoef(dsp::macroLog(spec_.decay, 0.02f, 0.12f, 0.6f), sr), 8.0f); // per 8 samples
+    filterCount_ = 0;
     if (filterMode_ > 0)
     {
         filter_.reset();
-        filter_.set(40.0f * std::pow(450.0f, dsp::clamp01(cutoff)) / sr, 0.9f);
+        filter_.set(std::min(filterHz_ * std::exp2(sweep_), sr * 0.45f) / sr, filterQ_);
     }
+    const float attackSeconds = 0.05f * shape.attack * shape.attack;
+    attackGain_ = attackSeconds * sr > 1.0f ? 0.0f : 1.0f;
+    attackStep_ = attackSeconds * sr > 1.0f ? 1.0f / (attackSeconds * sr) : 0.0f;
+    // Crush: from every sample down to one in twelve (4 kHz at 48), 16 bits down to 4.
+    const float crush = dsp::clamp01(shape.crush);
+    crushHold_ = crush > 0.0f ? 1 + static_cast<int>(11.0f * crush * crush * sr / 48000.0f) : 1;
+    crushSteps_ = crush > 0.0f ? std::exp2(16.0f - 12.0f * crush) : 0.0f;
+    crushCount_ = 0;
 
     switch (spec_.engine)
     {
@@ -628,6 +680,130 @@ void DrumVoice::trigger(const DrumSpec& s, float velocity, float alive, int filt
             phase_[4] = 0.0f;
             break;
         }
+        case E::FmDrum: // two operators: a carrier, and a modulator whose index falls fast with the hit
+            freqs_[0] = f0;
+            freqs_[1] = 0.5f + 3.5f * snap; // the modulator's ratio: low is round, high is metallic
+            phase_[0] = phase_[1] = 0.0f;
+            env_[0] = 1.0f;
+            coef_[0] = dsp::decayCoef(dsp::macroLog(decay, 0.04f, 0.3f, 1.6f), sr);
+            env_[1] = 1.0f;
+            coef_[1] = dsp::decayCoef(0.008f + 0.12f * tone * tone, sr);
+            gains_[0] = (0.5f + 5.0f * tone) * (0.5f + 0.5f * acc); // the index
+            env_[2] = 1.0f;
+            coef_[2] = dsp::decayCoef(0.012f, sr);
+            gains_[1] = 30.0f * punch * punch; // pitch drop, semitones
+            break;
+        case E::Marimba: // a tuned bar: its modes at 1, 4 and 10 times, a mallet as hard as Punch
+        {
+            static const float ratios[4] = { 1.0f, 3.93f, 9.24f, 15.8f };
+            const float seconds = dsp::macroLog(decay, 0.08f, 0.6f, 2.5f);
+            const float hard = 0.2f + 0.8f * punch * (0.5f + 0.5f * acc);
+            for (int i = 0; i < 4; ++i)
+            {
+                freqs_[i] = std::min(f0 * ratios[i], 0.45f);
+                gains_[i] = freqs_[i] >= 0.45f ? 0.0f : i == 0 ? 1.0f : std::pow(hard * (0.4f + 0.8f * tone), static_cast<float>(i)) * 0.8f;
+                phase_[i] = 0.0f;
+                headEnv_[0][i] = 1.0f;
+                headCoef_[0][i] = dsp::decayCoef(seconds / (1.0f + static_cast<float>(i) * (3.0f - 2.0f * snap)), sr);
+            }
+            env_[0] = 0.3f * hard; // the mallet's knock
+            coef_[0] = dsp::decayCoef(0.002f, sr);
+            colour_.reset();
+            colour_.set(std::min(f0 * 6.0f, 0.4f), 0.8f);
+            break;
+        }
+        case E::Conga: // a hand on a tight skin: a pitch that settles, an overtone, the slap of the palm
+            freqs_[0] = f0;
+            phase_[0] = phase_[1] = 0.0f;
+            env_[0] = 1.0f;
+            coef_[0] = dsp::decayCoef(dsp::macroLog(decay, 0.04f, 0.2f, 0.8f), sr);
+            env_[1] = 1.0f;
+            coef_[1] = dsp::decayCoef(0.03f, sr); // the overtone
+            env_[2] = 1.0f;
+            coef_[2] = dsp::decayCoef(0.006f, sr);
+            gains_[0] = 5.0f * punch; // semitones the hit starts above its pitch
+            gains_[1] = 0.6f * tone;  // the overtone's level
+            gains_[2] = 2.5f * snap * (0.3f + 0.7f * acc); // the slap
+            env_[3] = 1.0f;
+            coef_[3] = dsp::decayCoef(0.012f, sr);
+            colour_.reset();
+            colour_.set(std::min(2200.0f * semis((tone - 0.5f) * 12.0f), sr * 0.4f) / sr, 1.2f);
+            break;
+        case E::Rimshot: // the 808's: two bridged-T resonators rung by a click, clipped
+            res_[0].reset();
+            res_[1].reset();
+            res_[0].set(f0, 18.0f);
+            res_[1].set(std::min(f0 * 3.66f * semis((tone - 0.5f) * 7.0f), 0.45f), 14.0f + 10.0f * snap);
+            pulseRemaining_ = static_cast<int>(0.0005f * sr) + 1;
+            env_[0] = 1.0f;
+            coef_[0] = dsp::decayCoef(dsp::macroLog(decay, 0.006f, 0.02f, 0.12f), sr);
+            gains_[0] = 30.0f * (0.4f + 0.6f * acc);
+            gains_[1] = 0.4f + 1.2f * punch; // the clip
+            env_[1] = 0.5f * snap * (0.3f + 0.7f * acc);
+            coef_[1] = dsp::decayCoef(0.0025f, sr);
+            hp_.reset();
+            hp_.set(std::min(5000.0f / sr, 0.45f), 0.7f);
+            break;
+        case E::Zap: // a pitch falling from far above: a laser, a pew, an 80s tom
+            freqs_[0] = f0;
+            phase_[0] = 0.0f;
+            gains_[0] = 12.0f * (1.0f + 5.0f * punch); // where it starts, in semitones above
+            env_[0] = 1.0f;
+            coef_[0] = dsp::decayCoef(dsp::macroLog(decay, 0.04f, 0.25f, 1.2f), sr);
+            env_[1] = 1.0f;
+            coef_[1] = dsp::decayCoef(dsp::macroLog(1.0f - tone, 0.005f, 0.03f, 0.25f), sr); // the sweep
+            break;
+        case E::Chip: // a game console's drum: a square that drops and a stepped noise, in 4 bits
+            freqs_[0] = f0;
+            phase_[0] = 0.0f;
+            env_[0] = 1.0f;
+            coef_[0] = dsp::decayCoef(dsp::macroLog(decay, 0.02f, 0.12f, 0.6f), sr);
+            env_[1] = 1.0f;
+            coef_[1] = dsp::decayCoef(0.01f + 0.05f * punch, sr);
+            gains_[0] = 36.0f * punch;  // the square's drop, semitones
+            gains_[1] = snap;           // noise against the square
+            noiseClock_ = 0.0f;
+            // The noise's clock, as the consoles' period table: low is a rumble, high a hiss.
+            freqs_[1] = std::min(200.0f * std::pow(150.0f, tone) / sr, 1.0f);
+            hold_ = snap > 0.8f ? 1 : 0;  // the short, metallic loop
+            lfsr_ = 1;
+            break;
+        case E::Tabla: // a loaded head: harmonic modes (the black spot tunes them), a glide under the palm
+        {
+            const float seconds = dsp::macroLog(decay, 0.08f, 0.5f, 1.8f);
+            for (int i = 0; i < 5; ++i)
+            {
+                freqs_[i] = std::min(f0 * static_cast<float>(i + 1) * (1.0f + 0.004f * static_cast<float>(i) * snap), 0.45f);
+                // Struck near the rim (the "na"), the head barely sounds its fundamental and
+                // sings its second and third: Tone moves the stroke from the centre to the rim.
+                static const float rim[5] = { 0.25f, 1.0f, 0.9f, 0.45f, 0.25f };
+                static const float centre[5] = { 1.0f, 0.5f, 0.25f, 0.1f, 0.05f };
+                gains_[i] = freqs_[i] >= 0.45f ? 0.0f : centre[i] + (rim[i] - centre[i]) * tone;
+                phase_[i] = 0.0f;
+                headEnv_[0][i] = 1.0f;
+                headCoef_[0][i] = dsp::decayCoef(seconds / (1.0f + 0.7f * static_cast<float>(i)), sr);
+            }
+            env_[0] = 1.0f;
+            coef_[0] = dsp::decayCoef(0.09f, sr); // the glide
+            scale_ = 6.0f * (punch - 0.3f);       // semitones it glides through (up, or down at low Punch)
+            // The finger's stroke on the head: Snap from a clean ring to a dry slap.
+            env_[1] = (0.3f + 2.5f * snap) * (0.3f + 0.7f * acc);
+            coef_[1] = dsp::decayCoef(0.004f + 0.025f * snap, sr);
+            colour_.reset();
+            colour_.set(std::min(f0 * 3.0f, 0.4f), 0.5f);
+            break;
+        }
+        case E::Snap: // fingers: one sharp burst of band-passed noise and a short knock of skin
+            env_[0] = 1.0f;
+            coef_[0] = dsp::decayCoef(dsp::macroLog(decay, 0.012f, 0.04f, 0.15f), sr);
+            env_[1] = 0.0f;
+            colour_.reset();
+            colour_.set(std::min(spec_.hz * semis((tone - 0.5f) * 12.0f), sr * 0.42f) / sr, 1.5f + 4.0f * snap);
+            res_[0].reset();
+            res_[0].set(std::min(spec_.hz * 0.5f, sr * 0.4f) / sr, 6.0f);
+            gains_[0] = 0.6f * punch;
+            pulseRemaining_ = static_cast<int>(0.0004f * sr) + 1;
+            break;
         default: break;
     }
 }
@@ -1019,6 +1195,150 @@ float DrumVoice::render()
                 silent_ = 1 << 30;
             return x * acc;
         }
+        case E::FmDrum:
+        {
+            const float f = f0 * std::exp2(gains_[1] * env_[2] / 12.0f);
+            phase_[0] += f;
+            phase_[0] -= std::floor(phase_[0]);
+            phase_[1] += f * freqs_[1];
+            phase_[1] -= std::floor(phase_[1]);
+            const float x = std::sin(dsp::kTwoPi * phase_[0] + gains_[0] * env_[1] * std::sin(dsp::kTwoPi * phase_[1])) * env_[0];
+            env_[0] *= coef_[0];
+            env_[1] *= coef_[1];
+            env_[2] *= coef_[2];
+            if (env_[0] < 1e-5f)
+                silent_ = 1 << 30;
+            return x * (0.4f + 0.6f * acc);
+        }
+        case E::Marimba:
+        {
+            float x = 0.0f;
+            for (int i = 0; i < 4; ++i)
+            {
+                phase_[i] += freqs_[i];
+                phase_[i] -= std::floor(phase_[i]);
+                x += std::sin(dsp::kTwoPi * phase_[i]) * gains_[i] * headEnv_[0][i];
+                headEnv_[0][i] *= headCoef_[0][i];
+            }
+            if (env_[0] > 1e-5f)
+            {
+                x += colour_.lowpass(noise_.next()) * env_[0];
+                env_[0] *= coef_[0];
+            }
+            if (headEnv_[0][0] <= 1e-5f)
+                silent_ = 1 << 30;
+            return x * acc;
+        }
+        case E::Conga:
+        {
+            const float f = f0 * std::exp2(gains_[0] * env_[2] / 12.0f);
+            phase_[0] += f;
+            phase_[0] -= std::floor(phase_[0]);
+            phase_[1] += f * 1.59f;
+            phase_[1] -= std::floor(phase_[1]);
+            float x = std::sin(dsp::kTwoPi * phase_[0]) * env_[0] + std::sin(dsp::kTwoPi * phase_[1]) * gains_[1] * env_[1] * env_[0];
+            if (env_[3] > 1e-5f)
+            {
+                x += colour_.bandpass(noise_.next()) * gains_[2] * env_[3];
+                env_[3] *= coef_[3];
+            }
+            env_[0] *= coef_[0];
+            env_[1] *= coef_[1];
+            env_[2] *= coef_[2];
+            if (env_[0] < 1e-5f)
+                silent_ = 1 << 30;
+            return x * acc;
+        }
+        case E::Rimshot:
+        {
+            float in = 0.0f;
+            if (pulseRemaining_ > 0)
+            {
+                --pulseRemaining_;
+                in = 1.0f;
+            }
+            const float x = (res_[0].bandpass(in) + 1.3f * res_[1].bandpass(in)) * gains_[0] * env_[0];
+            env_[0] *= coef_[0];
+            // The stick's crack on the rim: a click of bright noise.
+            float crack = 0.0f;
+            if (env_[1] > 1e-4f)
+            {
+                crack = hp_.highpass(noise_.next()) * env_[1];
+                env_[1] *= coef_[1];
+            }
+            return dsp::fastTanh(x * gains_[1]) * 0.8f + crack;
+        }
+        case E::Zap:
+        {
+            const float f = std::min(f0 * std::exp2(gains_[0] * env_[1] / 12.0f), 0.45f);
+            phase_[0] += f;
+            phase_[0] -= std::floor(phase_[0]);
+            // Snap: a sine that turns square.
+            const float sine = std::sin(dsp::kTwoPi * phase_[0]);
+            const float x = sine + spec_.snap * (dsp::squareBlep(phase_[0], f, 0.5f) - sine);
+            env_[0] *= coef_[0];
+            env_[1] *= coef_[1];
+            if (env_[0] < 1e-5f)
+                silent_ = 1 << 30;
+            return x * env_[0] * acc;
+        }
+        case E::Chip:
+        {
+            const float f = std::min(f0 * std::exp2(gains_[0] * env_[1] / 12.0f), 0.45f);
+            phase_[0] += f;
+            phase_[0] -= std::floor(phase_[0]);
+            const float square = phase_[0] < 0.5f ? 1.0f : -1.0f;
+            noiseClock_ += freqs_[1];
+            while (noiseClock_ >= 1.0f)
+            {
+                noiseClock_ -= 1.0f;
+                // A 15-bit LFSR; the short mode taps bit 6 and loops after 93 steps.
+                auto& reg = lfsr_;
+                const int bit = (reg ^ (reg >> (hold_ ? 6 : 1))) & 1;
+                reg = (reg >> 1) | (bit << 14);
+                noiseSample_ = (reg & 1) ? 1.0f : -1.0f;
+            }
+            const float x = (square * (1.0f - gains_[1]) + noiseSample_ * gains_[1]) * env_[0];
+            env_[0] *= coef_[0];
+            env_[1] *= coef_[1];
+            if (env_[0] < 1e-4f)
+                silent_ = 1 << 30;
+            // Sixteen steps of level, as the consoles had.
+            return std::round(x * acc * 7.5f) / 7.5f;
+        }
+        case E::Tabla:
+        {
+            const float glide = std::exp2(scale_ * (1.0f - env_[0]) / 12.0f);
+            float x = 0.0f;
+            for (int i = 0; i < 5; ++i)
+            {
+                phase_[i] += std::min(freqs_[i] * glide, 0.45f);
+                phase_[i] -= std::floor(phase_[i]);
+                x += std::sin(dsp::kTwoPi * phase_[i]) * gains_[i] * headEnv_[0][i];
+                headEnv_[0][i] *= headCoef_[0][i];
+            }
+            if (env_[1] > 1e-5f)
+            {
+                x += colour_.bandpass(noise_.next()) * env_[1];
+                env_[1] *= coef_[1];
+            }
+            env_[0] *= coef_[0];
+            if (headEnv_[0][0] <= 1e-5f)
+                silent_ = 1 << 30;
+            return x * acc;
+        }
+        case E::Snap:
+        {
+            float in = 0.0f;
+            if (pulseRemaining_ > 0)
+            {
+                --pulseRemaining_;
+                in = 1.0f;
+            }
+            const float x = colour_.bandpass(noise_.next()) * env_[0] * 2.0f + res_[0].bandpass(in) * gains_[0] * 6.0f;
+            env_[0] *= coef_[0];
+            return x * (0.3f + 0.7f * acc);
+        }
         default: return 0.0f;
     }
 }
@@ -1030,14 +1350,35 @@ float DrumVoice::tick()
     float out = render() * engineGain(spec_.engine) * spec_.gain;
     if (velocityToneOn_)
         out = velocityTone_.lowpass(out);
+    if (attackGain_ < 1.0f)
+    {
+        out *= attackGain_;
+        attackGain_ = std::min(1.0f, attackGain_ + attackStep_);
+    }
     if (filterMode_ > 0)
     {
+        if (sweep_ != 0.0f && ++filterCount_ >= 8)
+        {
+            filterCount_ = 0;
+            sweepEnv_ *= sweepCoef_;
+            filter_.set(std::min(filterHz_ * std::exp2(sweep_ * sweepEnv_), sampleRate_ * 0.45f) / sampleRate_, filterQ_);
+        }
         float lp, bp, hp;
         filter_.tick(out, lp, bp, hp);
-        out = filterMode_ == 1 ? lp : filterMode_ == 2 ? bp * 1.5f : hp;
+        // Resonance raises the band-pass peak: keep its level near the others'.
+        out = filterMode_ == 1 ? lp : filterMode_ == 2 ? bp * 1.5f / std::max(1.0f, filterQ_ * 0.5f) : hp;
     }
     out = dsp::drive(out, spec_.drive);
     out = dc_.highpass(out);
+    if (crushSteps_ > 0.0f)
+    {
+        if (crushCount_-- <= 0)
+        {
+            crushCount_ = crushHold_ - 1;
+            crushSample_ = std::round(out * crushSteps_) / crushSteps_;
+        }
+        out = crushSample_;
+    }
     if (choke_)
     {
         chokeGain_ *= chokeCoef_;
