@@ -42,10 +42,11 @@ enum class SynthSound : int
     FmRhodes, DxBass, FmBells, FmMarimba, FmBrass, FmGlass,     // FM (the four-operator engine)
     PwmPad, MonoBass, SemPad, FmPluck, FmPad, FmChoir,          // added with the new synth engine
     Vintage,                                                    // the analog voice built from VintageParams
+    GrandPiano, UprightPiano, TinePiano, Harp, SteelGuitar, Clavinet, // modal: struck and plucked strings, a tine
     Count
 };
 const char* synthSoundName(SynthSound sound);
-const char* synthCategoryName(SynthSound sound); // "Bass", "Keys", "Pads", "Leads", "Brass", "Vintage"
+const char* synthCategoryName(SynthSound sound); // "Bass", "Keys", "Acoustic", "Pads", "Leads", "Brass", "Vintage"
 
 // One drum's own sound, on top of the kit. Everything at its default leaves the kit's
 // sound as designed.

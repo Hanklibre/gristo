@@ -27,7 +27,7 @@ void GristoView::setupSoundPage()
     {
         auto& row = synthRows_[a];
         // Sounds grouped by category; item ids stay index + 1 for the attachment.
-        for (const char* category : { "Vintage", "Bass", "Keys", "Pads", "Leads", "Brass" })
+        for (const char* category : { "Vintage", "Bass", "Keys", "Acoustic", "Pads", "Leads", "Brass" })
         {
             row.sound.addSectionHeading(category);
             for (int i = 0; i < static_cast<int>(gristo::sound::SynthSound::Count); ++i)
@@ -223,6 +223,13 @@ void GristoView::updateToneLabels(int synth)
         { "Depth", "How far the phase is bent (the brightness); Cutoff moves it too." },
         { "Fold", "A wavefolder after the phase distortion." },
         { "Ring", "Turn right: the two lines ring-modulate; left: they mix." },
+        { "Hardness", "The hammer's felt (or the pick): soft and round, or hard and bright." },
+        { "Dynamics", "How much harder playing brightens and raises the note: left even, right a wide touch." },
+        { "Position", "Where the hammer or finger meets the string: near its end thin and bright, towards the middle hollow." },
+        { "Strings", "Strings per note and how far apart they're tuned: from one pure string to a honky-tonk shimmer." },
+        { "Stiffness", "Stretches the upper partials sharp, as a stiff piano string does: right is more bell-like." },
+        { "Board", "The soundboard or guitar body: its low resonances under the strings." },
+        { "Bark", "The pickup's growl on hard notes (the tine piano's bark, the clavinet's bite)." },
     };
     for (int k = 0; k < snd::kSynthToneKnobs; ++k)
     {

@@ -2097,7 +2097,7 @@ void GristoProcessor::dice(int section)
         for (int tries = 0; tries < 40; ++tries, sound = r.nextInt(count))
         {
             const juce::String category = gristo::sound::synthCategoryName(static_cast<gristo::sound::SynthSound>(sound));
-            if (synth == 0 ? category == "Bass" : synth == gristo::sound::kChordSynth ? (category == "Pads" || category == "Keys") : category != "Bass")
+            if (synth == 0 ? category == "Bass" : synth == gristo::sound::kChordSynth ? (category == "Pads" || category == "Keys" || category == "Acoustic") : category != "Bass")
                 break;
         }
         setValue(p::laneId(p::synthSound, synth), static_cast<float>(sound));

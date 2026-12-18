@@ -19,6 +19,7 @@ constexpr float kLoudnessTrim[static_cast<int>(SynthSound::Count)] = {
     0.44f, 1.53f, 0.47f, 0.70f, 0.98f, 0.51f, 0.49f, 1.88f, 0.50f, 1.05f, 1.19f, 1.29f,
     0.65f, 1.07f, 0.72f, 0.90f, 0.61f, 1.64f, 1.70f, 0.79f, 1.11f, 1.01f,
     1.0f, // Vintage
+    1.0f, 1.36f, 1.68f, 1.0f, 1.4f, 2.6f, // Grand, Upright, Tine, Harp, Steel Guitar, Clavinet
 };
 
 SynthPatch& analog(SynthPatch& x, float shape, float cutoffHz, float reso, FilterModel model)
@@ -364,6 +365,52 @@ const SynthPatch* buildPatches()
     { auto& x = lofi(SynthSound::ChipArp, 2, 0, 0.75f); x.lofiArp = 1; x.lofiTone = 0.85f; amp(x, 0.001f, 0.6f, 0.6f, 0.15f); }
     { auto& x = lofi(SynthSound::WaveVox, 0, 4, 11.5f / 16.0f); x.lofiVib = 0.12f; x.lofiTone = 0.9f; amp(x, 0.02f, 0.8f, 0.8f, 0.25f); x.chorus = 0.3f; }
 
+    // ---- Modal: struck and plucked strings and a tine, partial by partial. The filter
+    // stays open (Cutoff darkens from there); the hammer sets the brightness, harder
+    // notes brighter as well as louder.
+    auto modal = [&](SynthSound sound, int kind) -> SynthPatch& {
+        auto& x = set(sound);
+        x.osc = Osc::Modal; x.modalKind = kind; x.filter = F::Sem; x.cutoffHz = 14000.0f; x.resonance = 0.0f; x.keyTrack = 0.0f;
+        x.velocityToFilter = 0.0f; x.driftCents = 0.3f;
+        return x;
+    };
+    { // Grand piano: three strings a note, a long singing aftersound, a big soundboard.
+        auto& x = modal(SynthSound::GrandPiano, 0);
+        x.stiffness = 0.35f; x.strings = 3; x.stringCents = 1.0f; x.hardness = 0.5f; x.dynamics = 0.85f; x.t60 = 12.0f;
+        x.partialDamping = 1.2f; x.prompt = 0.7f; x.strikeAt = 0.12f; x.bodyAmount = 0.25f; x.bodyHz = 110.0f; x.hammer = 0.03f;
+        amp(x, 0.001f, 30.0f, 1.0f, 0.18f);
+    }
+    { // Upright piano: stiffer, shorter strings a little apart, a boxier sound.
+        auto& x = modal(SynthSound::UprightPiano, 0);
+        x.stiffness = 0.6f; x.strings = 3; x.stringCents = 2.8f; x.hardness = 0.55f; x.dynamics = 0.65f; x.t60 = 7.0f;
+        x.partialDamping = 1.8f; x.prompt = 0.75f; x.strikeAt = 0.14f; x.bodyAmount = 0.45f; x.bodyHz = 160.0f; x.hammer = 0.05f;
+        amp(x, 0.001f, 30.0f, 1.0f, 0.14f);
+    }
+    { // Tine piano: a struck tine before its pickup, round when soft, barking when hit.
+        auto& x = modal(SynthSound::TinePiano, 2);
+        x.stiffness = 0.0f; x.strings = 1; x.hardness = 0.35f; x.dynamics = 0.8f; x.t60 = 6.0f; x.partialDamping = 2.0f;
+        x.prompt = 0.4f; x.strikeAt = 0.0f; x.bark = 0.8f; x.bodyAmount = 0.0f; x.chorus = 0.15f;
+        amp(x, 0.001f, 30.0f, 1.0f, 0.12f);
+    }
+    { // Harp: plucked near the middle (soft, hollow), ringing on after the chord lets go.
+        auto& x = modal(SynthSound::Harp, 1);
+        x.stiffness = 0.05f; x.strings = 1; x.hardness = 0.4f; x.dynamics = 0.6f; x.t60 = 5.0f; x.partialDamping = 2.5f;
+        x.prompt = 0.3f; x.strikeAt = 0.42f; x.bodyAmount = 0.35f; x.bodyHz = 180.0f;
+        amp(x, 0.001f, 30.0f, 1.0f, 1.2f);
+    }
+    { // Steel-string guitar: picked near the bridge, the body's air and top below it.
+        auto& x = modal(SynthSound::SteelGuitar, 1);
+        x.stiffness = 0.08f; x.strings = 1; x.hardness = 0.65f; x.dynamics = 0.6f; x.t60 = 4.0f; x.partialDamping = 2.0f;
+        x.prompt = 0.5f; x.strikeAt = 0.18f; x.bodyAmount = 0.5f; x.bodyHz = 100.0f; x.chorus = 0.1f; x.hammer = 0.02f;
+        amp(x, 0.001f, 30.0f, 1.0f, 0.3f);
+    }
+    { // Clavinet: a string hammered right at its end, read by a pickup near it: thin and funky.
+        auto& x = modal(SynthSound::Clavinet, 3);
+        x.stiffness = 0.15f; x.strings = 1; x.hardness = 0.85f; x.dynamics = 0.8f; x.t60 = 1.6f; x.partialDamping = 1.0f;
+        x.prompt = 0.5f; x.strikeAt = 0.04f; x.pickupAt = 0.08f; x.bodyAmount = 0.0f; x.bark = 0.5f;
+        amp(x, 0.001f, 30.0f, 1.0f, 0.06f);
+    }
+
     { // Vintage: its panel at the defaults (the synth builds it from the panel as it plays).
         SynthParams defaults;
         defaults.sound = SynthSound::Vintage;
@@ -448,6 +495,12 @@ const char* synthSoundName(SynthSound sound)
         case SynthSound::FmPad: return "FM Pad";
         case SynthSound::FmChoir: return "FM Choir";
         case SynthSound::Vintage: return "Vintage";
+        case SynthSound::GrandPiano: return "Grand Piano";
+        case SynthSound::UprightPiano: return "Upright Piano";
+        case SynthSound::TinePiano: return "Tine Piano";
+        case SynthSound::Harp: return "Harp";
+        case SynthSound::SteelGuitar: return "Steel Guitar";
+        case SynthSound::Clavinet: return "Clavinet";
         case SynthSound::Count: break;
     }
     return "";
@@ -493,6 +546,13 @@ const char* synthCategoryName(SynthSound sound)
         case SynthSound::SoftLead: return "Leads";
         case SynthSound::FmBrass:
         case SynthSound::SynthBrass: return "Brass";
+        case SynthSound::GrandPiano:
+        case SynthSound::UprightPiano:
+        case SynthSound::Harp:
+        case SynthSound::SteelGuitar:
+        case SynthSound::NylonGuitar:
+        case SynthSound::Koto:
+        case SynthSound::Vibraphone: return "Acoustic";
         default: return "Keys";
     }
 }
@@ -547,7 +607,7 @@ void vibrato(SynthPatch& x, float d)
     x.vibratoSemis = around(x.vibratoSemis, 0.0f, 0.4f, d);
 }
 
-enum class Engine { Analog, Fm, Organ, Voice, String, Bowl, Phase, Trio, Lofi };
+enum class Engine { Analog, Fm, Organ, Voice, String, Bowl, Phase, Trio, Lofi, Modal };
 Engine engineOf(Osc osc)
 {
     switch (osc)
@@ -560,6 +620,7 @@ Engine engineOf(Osc osc)
         case Osc::Phase: return Engine::Phase;
         case Osc::Trio: return Engine::Trio;
         case Osc::Lofi: return Engine::Lofi;
+        case Osc::Modal: return Engine::Modal;
         default: return Engine::Analog;
     }
 }
@@ -578,6 +639,7 @@ const char* synthToneName(SynthSound sound, int knob)
         { "Wave", "Wave 2", "Depth", "Env", "Detune", "Fold", "Ring", "Sub" },              // PHASE
         { "Set", "Int 2", "Int 3", "Detune", "PW", "Drive", "Noise", "Sub" },               // TRIO
         { "Chip", "Wave", "Duty", "Crush", "Sweep", "Vibrato", "Arp", "Tone" },             // LOFI
+        { "Hardness", "Dynamics", "Decay", "Position", "Strings", "Stiffness", "Board", "Bark" }, // modal
     };
     if (knob < 0 || knob >= kSynthToneKnobs)
         return "";
@@ -692,6 +754,18 @@ SynthPatch applyTone(const SynthPatch& patch, const SynthParams& params)
             drive(d[5]);
             x.noise = around(x.noise, 0.0f, 0.3f, d[6]);
             sub(d[7]);
+            break;
+        case Engine::Modal:
+            x.hardness = around(x.hardness, 0.0f, 1.0f, d[0]);
+            x.dynamics = around(x.dynamics, 0.0f, 1.0f, d[1]);
+            x.t60 = scaled(x.t60, 2.5f, d[2]);
+            x.strikeAt = around(x.strikeAt, 0.02f, 0.5f, d[3]);
+            if (x.strings < 2 && d[4] > 0.0f)
+                x.strings = 2; // a single string doubled, drifting apart as the knob turns
+            x.stringCents = around(x.stringCents, 0.0f, 8.0f, d[4]);
+            x.stiffness = scaled(std::max(x.stiffness, 0.02f), 4.0f, d[5]);
+            x.bodyAmount = around(x.bodyAmount, 0.0f, 1.0f, d[6]);
+            x.bark = around(x.bark, 0.0f, 1.0f, d[7]);
             break;
         case Engine::Lofi:
             x.lofiChip = stepped(x.lofiChip, 0, 3, 3.0f, d[0]);
@@ -1148,6 +1222,8 @@ void SynthVoice::start(const SynthPatch& patch, const SynthParams& macros, int i
         lofiHoldCount_ = 0.0f;
     }
     excite_ = patch_.osc == Osc::String ? static_cast<int>(sampleRate_ / std::max(20.0f, dsp::midiToHz(pitch))) : 0;
+    if (patch_.osc == Osc::Modal)
+        modalStart(); // a new strike, even on a ringing voice (a re-struck piano string)
     if (!wasActive)
     {
         // From silence: the oscillators start together (a consistent attack), or anywhere
@@ -1474,6 +1550,7 @@ float SynthVoice::special(float hz)
             lofiLp_ += (lofiHeld_ - lofiLp_) * lofiLpCoef_;
             return lofiLp_ * 0.8f;
         }
+        case Osc::Modal: return modal();
         default: return 0.0f;
     }
 }
@@ -1557,8 +1634,167 @@ void SynthVoice::control(const SynthParams& macros)
             break;
         }
         case Osc::String: stringFb_ = std::pow(0.001f, 1.0f / (std::max(0.05f, patch_.stringDecay) * hz)); break;
+        case Osc::Modal: modalControl(hz * driftRatio_); break;
         default: break;
     }
+}
+
+// ---------------------------------------------------------------------------------
+// Modal: an instrument as the sum of its partials, each a damped sine. A string's
+// partials sit a little sharp of the harmonics (its stiffness), the hammer reaches
+// higher ones the harder it hits, the strike point leaves out its multiples, and
+// two or three strings a note beat against each other while the in-phase part of their
+// motion drains into the soundboard first: the piano's fast "prompt" then long
+// "aftersound" decay (Weinreich, "Coupled piano strings", JASA 1977). Stiffness after
+// Fletcher, "Normal vibration frequencies of a stiff piano string" (JASA 1964).
+
+void SynthVoice::modalStart()
+{
+    const float sr = sampleRate_;
+    const float pitch = pitch_ + detune_;
+    const float hz0 = dsp::midiToHz(pitch);
+    const float octave = (pitch - 60.0f) / 12.0f;
+    // Stiffer up the keyboard; the wound bass strings much less so.
+    const float stiff = patch_.stiffness * 1.0e-3f * std::exp2(octave > 0.0f ? 1.2f * octave : 0.5f * octave);
+    const float t60 = std::clamp(patch_.t60 * std::exp2(-0.8f * octave), 0.15f, 40.0f);
+    const float vel = velocity_;
+    // The hammer's reach: its felt stiffens the harder it hits.
+    const float reach = std::max(2500.0f * std::exp2(3.0f * (patch_.hardness - 0.5f) + 3.5f * patch_.dynamics * (vel - 0.6f)), 1.5f * hz0);
+    // And louder: a piano spans some 20 dB from soft to hard, far more than a synth's
+    // velocity. Even at 0.8, so the sounds stay matched where they are compared.
+    const float loud = std::pow(std::max(vel, 0.02f) / 0.8f, 1.2f * patch_.dynamics);
+    const float top = std::min(18000.0f, 0.45f * sr);
+    const bool tine = patch_.modalKind == 2;
+    const int partials = tine ? 7 : kModalPartials;
+    const float control = static_cast<float>(kControlRate);
+    int count = 0;
+    float peak = 0.0f;
+    for (int k = 0; k < partials; ++k)
+    {
+        const float n = static_cast<float>(k + 1);
+        // The tine: near-harmonic partials over a strong fundamental, and the tine's own
+        // clang well above them that dies at once.
+        float ratio = n * std::sqrt(1.0f + stiff * n * n);
+        if (tine && k == partials - 1)
+            ratio = 7.2f;
+        const float f = hz0 * ratio;
+        if (f >= top)
+            break;
+        mRatio_[k] = ratio;
+        float a = loud * std::pow(n, -0.6f) / (1.0f + (f / reach) * (f / reach));
+        if (patch_.strikeAt > 0.0f)
+            a *= 0.15f + 0.85f * std::abs(std::sin(dsp::kPi * n * patch_.strikeAt));
+        if (patch_.pickupAt > 0.0f)
+            a *= 1.5f * std::abs(std::sin(dsp::kPi * n * patch_.pickupAt));
+        if (tine)
+            a = loud * (k == 0 ? 1.0f : k == partials - 1 ? 0.5f * patch_.hardness * vel * vel : 0.25f * std::pow(0.5f, n - 2.0f) / (1.0f + (f / reach) * (f / reach)));
+        float seconds = t60 / (1.0f + patch_.partialDamping * f / 1000.0f);
+        if (tine && k == partials - 1)
+            seconds = 0.12f;
+        const float prompt = dsp::clamp01(patch_.prompt);
+        mFast_[k] = a * prompt;
+        mSlow_[k] = a * (1.0f - prompt);
+        // Per control block: the fast decay about seven times the slow one.
+        mSlowCoef_[k] = std::exp(-6.91f * control / (seconds * sr));
+        mFastCoef_[k] = std::exp(-6.91f * control / (seconds / 7.0f * sr));
+        // The strings' beating: a fraction of a cent to a few apart, each partial its own rate.
+        const float cents = patch_.stringCents * (0.6f + 0.4f * random01(drift_));
+        mBeatInc_[k] = patch_.strings > 1 ? f * cents / 1731.0f * control / sr : 0.0f;
+        mBeatPhase_[k] = random01(drift_);
+        mAmp_[k] = mFast_[k] + mSlow_[k];
+        mStep_[k] = 0.0f;
+        mRe_[k] = 1.0f;
+        mIm_[k] = 0.0f; // heard as the sine: every partial starts at zero, no click
+        peak = std::max(peak, a);
+        count = k + 1;
+    }
+    // Partials too faint to hear are left out (soft notes have fewer).
+    while (count > 1 && mAmp_[count - 1] < 1.0e-3f * peak)
+        --count;
+    mCount_ = count;
+    mHz_ = 0.0f; // tuned at the next control tick
+    mBeatDepth_ = patch_.strings >= 3 ? 0.85f : patch_.strings == 2 ? 0.6f : 0.0f;
+    // The pickup's drive: the clavinet's grows evenly with the touch, the tine's (and any
+    // other's given some Bark: an electric grand) bites only on the hard notes.
+    mDrive_ = patch_.modalKind == 3 ? 2.0f * patch_.bark * (0.4f + 1.2f * vel) : patch_.bark * (0.5f + 6.0f * vel * vel);
+    body_[0].set(patch_.bodyHz, 0.75f, sr);
+    body_[1].set(patch_.bodyHz * 2.3f, 0.7f, sr);
+    if (!active())
+    {
+        mDcIn_ = mDcOut_ = 0.0f;
+        body_[0].reset();
+        body_[1].reset();
+    }
+    // Tune now, so the first samples already ring at pitch.
+    modalControl(hz0);
+    for (int k = 0; k < mCount_; ++k)
+        mStep_[k] = 0.0f;
+}
+
+void SynthVoice::modalControl(float hz)
+{
+    const float sr = sampleRate_;
+    if (std::abs(hz - mHz_) > 1.0e-5f * hz)
+    {
+        mHz_ = hz;
+        for (int k = 0; k < mCount_; ++k)
+        {
+            const float w = dsp::kTwoPi * std::min(hz * mRatio_[k] / sr, 0.49f);
+            mCos_[k] = std::cos(w);
+            mSin_[k] = std::sin(w);
+        }
+    }
+    const float block = static_cast<float>(kControlRate);
+    for (int k = 0; k < mCount_; ++k)
+    {
+        mFast_[k] *= mFastCoef_[k];
+        mSlow_[k] *= mSlowCoef_[k];
+        float slow = mSlow_[k];
+        if (mBeatDepth_ > 0.0f)
+        {
+            mBeatPhase_[k] += mBeatInc_[k];
+            mBeatPhase_[k] -= std::floor(mBeatPhase_[k]);
+            slow *= 1.0f + mBeatDepth_ * dsp::SineTable::at(mBeatPhase_[k]);
+        }
+        mStep_[k] = (mFast_[k] + slow - mAmp_[k]) / block;
+        // Keep each phasor on the unit circle (rounding drifts it over a long note).
+        const float norm = 1.5f - 0.5f * (mRe_[k] * mRe_[k] + mIm_[k] * mIm_[k]);
+        mRe_[k] *= norm;
+        mIm_[k] *= norm;
+    }
+}
+
+float SynthVoice::modal()
+{
+    float y = 0.0f;
+    const int n = mCount_;
+    for (int k = 0; k < n; ++k)
+    {
+        const float re = mRe_[k] * mCos_[k] - mIm_[k] * mSin_[k];
+        const float im = mRe_[k] * mSin_[k] + mIm_[k] * mCos_[k];
+        mRe_[k] = re;
+        mIm_[k] = im;
+        y += im * mAmp_[k];
+        mAmp_[k] += mStep_[k];
+    }
+    y *= 0.5f;
+    if (mDrive_ > 0.0f)
+    {
+        // The pickup: a magnet reads the tine (or string) unevenly, one way more than the
+        // other, so harder notes grow even harmonics and a bark.
+        // The magnet's pull grows faster as the tine swings towards it than away: a square
+        // term (even harmonics), over a soft limit; the offset it leaves is blocked.
+        const float x = y * mDrive_;
+        const float soft = x / (1.0f + 0.5f * std::abs(x));
+        const float shaped = (soft + soft * soft) / std::max(0.3f, mDrive_);
+        mDcOut_ = shaped - mDcIn_ + 0.9995f * mDcOut_;
+        mDcIn_ = shaped;
+        y = mDcOut_;
+    }
+    if (patch_.bodyAmount > 0.0f)
+        // The soundboard's (or box's) low resonances; band-pass outputs scaled back to unity peak.
+        y += patch_.bodyAmount * (body_[0].tick(y).bp * 0.6f + body_[1].tick(y).bp * 0.36f);
+    return y;
 }
 
 float SynthVoice::filter(float x)

@@ -44,10 +44,11 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
 * **Built-in sounds (Sounds tab):** twelve synthesized drum kits (Classic,
   808, Trap, Lo-fi, Minimal, Reggaeton, House 909, Techno, Breakbeat, Jungle,
   Amapiano with a log drum on P1, Dancehall) with Tune / Decay / Tone / Drive
-  and a level per drum, and a synth per arp and for the chords with 58 sounds, among them:
+  and a level per drum, and a synth per arp and for the chords with 65 sounds, among them:
   bass (Sub, Acid, Reese, FM, Upright), keys (E-piano, Suitcase Keys, Tape
-  Keys, Felt Piano, Bell, Celesta, Vibraphone, Pluck, Organ, Jazz Organ, Poly
-  Synth), pads (Warm, Glass, Dark, Breath, Slow Strings, Poly Strings), leads
+  Keys, Tine Piano, Clavinet, Felt Piano, Bell, Celesta, Pluck, Organ, Jazz Organ, Poly
+  Synth), acoustic (Grand Piano, Upright Piano, Harp, Steel Guitar, Nylon Guitar,
+  Koto, Vibraphone), pads (Warm, Glass, Dark, Breath, Slow Strings, Poly Strings), leads
   (Square, Sync, Soft) and Synth Brass, each with Cutoff, Resonance, Env,
   Attack, Release, Glide and Level. Pads, strings, keys and brass run
   through a stereo ensemble chorus, the analog-style patches drift a few
@@ -79,6 +80,23 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
   notes three octaves down on channel 10 by default, so the drums sit below the
   arps), the arps on channels 1, 2 and 4 (3 is the chords) with an Out Shift each, plus the built-in
   sounds, so it makes sound straight away.
+
+### Pianos, harp, guitar and clavinet that answer the touch
+
+* **Six new chord sounds** in a new **Acoustic** group of the sound menu (with Nylon
+  Guitar, Koto and Vibraphone) and under Keys: **Grand Piano, Upright Piano, Harp, Steel
+  Guitar, Tine Piano, Clavinet.** A new engine builds each note from up to 40 partials:
+  a stiff string's slightly sharp overtones, the hammer reaching higher ones the harder
+  it hits, the strike point leaving out its multiples, two or three strings a note
+  beating against each other, and the piano's two-stage decay (a fast first drop, then
+  a long singing tail). A soft note is darker and some 20 dB quieter than a hard one,
+  not only quieter. The tine piano and the clavinet go through a pickup that barks on
+  hard notes.
+* **Their own knobs:** Hardness, Dynamics (how wide the touch is), Decay, Position
+  (where the string is struck), Strings (one pure string to a honky-tonk shimmer),
+  Stiffness, Board (the soundboard or guitar body) and Bark (a pickup's growl, also on
+  the pianos).
+* Chord dice now pick from the acoustic sounds too.
 
 ### Drums re-voiced, eight new engines, a Shape tab, Yield per drum
 

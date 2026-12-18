@@ -2414,3 +2414,60 @@ TEST("synth: an analog sound carried over to the Vintage panel sounds like itsel
     fm.sound = SynthSound::FmRhodes;
     CHECK(!vintageFromSound(fm, v));
 }
+
+TEST("synth: the acoustic instruments get brighter and much louder the harder they're played, and ring on")
+{
+    for (SynthSound sound : { SynthSound::GrandPiano, SynthSound::UprightPiano, SynthSound::TinePiano, SynthSound::Harp,
+                              SynthSound::SteelGuitar, SynthSound::Clavinet })
+    {
+        auto play = [sound](float velocity, double seconds, bool restrike = false) {
+            SoundEngine e;
+            dryEngine(e);
+            CharacterParams c;
+            c.dirt = 0.0f; // its hiss would read as brightness on the soft notes
+            e.setCharacter(c);
+            SynthParams p;
+            p.sound = sound;
+            p.reverbSend = 0.0f;
+            e.setSynth(kChordSynth, p);
+            e.noteOn(kChordSynth, 1, 60.0f, velocity);
+            Rendered out;
+            renderInto(e, out, seconds);
+            if (restrike) // the same key again while it rings: a fresh strike, not a pile-up
+            {
+                e.noteOff(kChordSynth, 1);
+                e.noteOn(kChordSynth, 1, 60.0f, velocity);
+                renderInto(e, out, 0.5);
+            }
+            return out;
+        };
+        // The second difference weighs each partial by its frequency squared: the upper
+        // partials a harder hit brings out count, not only the fundamental.
+        auto brightness = [](const Rendered& out) {
+            double curve = 0.0, level = 0.0;
+            for (size_t i = 2; i < std::min<size_t>(out.left.size(), static_cast<size_t>(0.15 * kRate)); ++i)
+            {
+                const double d2 = out.left[i] - 2.0 * out.left[i - 1] + out.left[i - 2];
+                curve += d2 * d2;
+                level += static_cast<double>(out.left[i]) * out.left[i];
+            }
+            return std::sqrt(curve / std::max(level, 1e-12));
+        };
+        const Rendered soft = play(0.25f, 0.3), hard = play(1.0f, 0.3);
+        const auto attack = static_cast<size_t>(0.15 * kRate);
+        const double range = 20.0 * std::log10(hard.rms(0, attack) / std::max(soft.rms(0, attack), 1e-9f));
+        CHECK_MSG(range > 12.0, synthSoundName(sound) << " spans only " << range << " dB");
+        CHECK_MSG(brightness(hard) > brightness(soft) * 1.3, synthSoundName(sound) << " hard " << brightness(hard) << " soft " << brightness(soft));
+
+        // Held, the note dies away on its own (no flat organ sustain), the pianos slowly.
+        const Rendered held = play(0.8f, 3.0, true);
+        const float start = held.rms(0, static_cast<size_t>(0.3 * kRate));
+        const float late = held.rms(static_cast<size_t>(2.5 * kRate), static_cast<size_t>(3.0 * kRate));
+        CHECK_MSG(late < start * 0.5f, synthSoundName(sound) << " does not decay");
+        if (sound == SynthSound::GrandPiano)
+            CHECK(late > start * 0.01f); // ... but a piano still sings after three seconds
+        CHECK(held.finite);
+        const float restruck = held.rms(static_cast<size_t>(3.0 * kRate), static_cast<size_t>(3.3 * kRate));
+        CHECK_MSG(restruck < start * 1.5f && restruck > start * 0.5f, synthSoundName(sound) << " restruck at " << restruck / start);
+    }
+}

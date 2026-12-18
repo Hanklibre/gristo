@@ -143,5 +143,16 @@ Round of 18 Dec 2026 (drums re-voiced, new engines, Shape, Yield per drum):
   costs about 6 % of a core more; nothing yielding, nothing. Layers are a second
   preallocated voice per drum.
 
+Round of 18 Dec 2026, later (acoustic chord sounds):
+
+- UX 9: the modal sounds' soundboard knob is "Board", so it never reads as the part's
+  own Body knob above it; every new tone knob has a help line.
+- Sound quality: the touch is tested (a hard note at least 12 dB louder and brighter by
+  its upper partials; the notes decay on their own; a re-struck key doesn't pile up),
+  and the six sounds are loudness-matched with the rest.
+- Engineering: the modal voice is a bank of up to 40 rotating phasors (no table, no
+  allocation), envelopes and beating at the control rate; 32 grand piano voices cost
+  about 12 % of a core.
+
 Still open: the tablet layout (5), juxtaposing two patterns side by side (UX 14), host
 sync status at a glance (UX 6), splitting `paint` and `resized` by page.

@@ -17,7 +17,7 @@ namespace gristo::sound {
 //           and B modulators each on their own envelope; then the filter.
 //   The rest are the special ones: drawbar organ, formant voices, a plucked string, a
 //   singing bowl, and Felucca's PHASE (phase distortion), TRIO and LOFI.
-enum class Osc { Analog, Fm4, Organ, Voice, String, Bowl, Phase, Trio, Lofi };
+enum class Osc { Analog, Fm4, Organ, Voice, String, Bowl, Phase, Trio, Lofi, Modal };
 enum class FilterModel { Ladder, Ota, Sem, None, Diode, Korg35 };
 
 struct Ade
@@ -88,6 +88,22 @@ struct SynthPatch
     // 2 saw, 3 noise, 4 wave RAM; duty / table, crush, sweep, vibrato, arpeggio, tone.
     int lofiChip = 0, lofiWave = 0, lofiArp = 0;
     float lofiDuty = 0.5f, lofiCrush = 0.0f, lofiSweep = 0.0f, lofiVib = 0.0f, lofiTone = 1.0f;
+    // Modal (acoustic and electro-mechanical instruments): the partials of a stiff string
+    // (or a tine), each a damped sine. Kind 0 a struck piano string, 1 a plucked string,
+    // 2 a tine before a pickup (electric piano), 3 a struck string before a pickup (clavinet).
+    int modalKind = 0;
+    float stiffness = 0.4f;    // inharmonicity at middle C, x 1e-3 (partial n at n sqrt(1 + B n^2)); it grows up the keyboard
+    int strings = 3;           // strings per note: two or three beat against each other (the piano's second, slow decay)
+    float stringCents = 1.2f;  // how far apart they are tuned
+    float hardness = 0.5f;     // the hammer's (or plectrum's) brightness at a middle velocity
+    float dynamics = 0.7f;     // how much harder notes add upper partials, beyond louder
+    float t60 = 10.0f;         // seconds the fundamental at middle C rings; shorter up the keyboard
+    float partialDamping = 1.5f; // how much faster high partials die
+    float prompt = 0.7f;       // the share of the fast first decay (the piano's "prompt sound") against the long one
+    float strikeAt = 0.12f;    // where the string is struck or plucked (0..0.5): the multiples of 1 / this are missing
+    float pickupAt = 0.0f;     // where a pickup reads the string (0: none, a microphone)
+    float bodyAmount = 0.3f, bodyHz = 110.0f; // the soundboard or body: two resonances, at bodyHz and ~2.3 x
+    float bark = 0.0f;         // the pickup's asymmetric distortion, growing with velocity (the tine piano's growl)
 };
 
 const SynthPatch& synthPatch(SynthSound sound);
@@ -170,6 +186,19 @@ private:
     float trioNoise_ = 0.0f, trioDrift_ = 0.0f, trioRatio_[2] { 1.0f, 1.0f };
     float lofiHeld_ = 0.0f, lofiLp_ = 0.0f, lofiHoldCount_ = 0.0f, lofiSweepSemis_ = 0.0f, lofiArpTime_ = 0.0f, lofiVibPhase_ = 0.0f, lofiLpCoef_ = 1.0f;
     std::uint32_t lofiLfsr_ = 0x7FFF;
+    // Modal: each partial a unit phasor turned every sample, its level glided at control
+    // rate from two decays (fast and slow) and the beating of the strings.
+    static constexpr int kModalPartials = 40;
+    void modalStart();
+    void modalControl(float hz);
+    float modal();
+    alignas(16) float mRe_[kModalPartials] {}, mIm_[kModalPartials] {}, mCos_[kModalPartials] {}, mSin_[kModalPartials] {};
+    alignas(16) float mAmp_[kModalPartials] {}, mStep_[kModalPartials] {};
+    float mRatio_[kModalPartials] {}, mFast_[kModalPartials] {}, mSlow_[kModalPartials] {}, mFastCoef_[kModalPartials] {},
+        mSlowCoef_[kModalPartials] {}, mBeatInc_[kModalPartials] {}, mBeatPhase_[kModalPartials] {};
+    int mCount_ = 0;
+    float mHz_ = 0.0f, mBeatDepth_ = 0.0f, mDrive_ = 0.0f, mDcIn_ = 0.0f, mDcOut_ = 0.0f;
+    dsp::Svf body_[2];
 };
 
 class Synth
