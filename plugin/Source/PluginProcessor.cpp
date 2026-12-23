@@ -2190,6 +2190,7 @@ void GristoProcessor::dice(int section)
         const int first = r.nextInt(gristo::kNumVoices), second = r.nextFloat() < 0.4f ? r.nextInt(gristo::kNumVoices) : first;
         for (int v = 0; v < gristo::kNumVoices; ++v)
             setValue(p::slotId(p::arpTrigger, a, v), v == first || v == second ? 1.0f : 0.0f);
+        setValue(p::laneId(p::arpGateVar, a), r.nextFloat() < 0.4f ? 0.0f : range(0.3f, 1.0f));
     }
     else if (section == DiceChords)
     {

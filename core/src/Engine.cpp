@@ -234,7 +234,7 @@ void Engine::playArp(int arp, std::int64_t step, std::int64_t k, std::int64_t cy
     const float hi = std::clamp(ap.velMax, lo, 1.0f);
     const float norm = n.accent ? 1.0f : std::clamp(velocityNorm + ap.velocityOffset, 0.0f, 1.0f);
     const float velocity = std::clamp(lo + (hi - lo) * norm, kMinVelocity, 1.0f);
-    const double gate = std::max(0.02, static_cast<double>(ap.gateSteps) / kStepsPerBeat);
+    const double gate = std::max(0.02, static_cast<double>(ap.gateSteps * n.gateScale) / kStepsPerBeat);
     const double off = beats + (n.slide ? std::max(gate, kSlideHoldBeats) : gate);
 
     pending_.push_back({ beats, voice, velocity, true, note });

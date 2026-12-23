@@ -88,6 +88,7 @@ inline const juce::String arpSlide = "arpSlide";
 inline const juce::String arpMutate = "arpMut";
 inline const juce::String arpSeed = "arpSeed";
 inline const juce::String arpGate = "arpGate";
+inline const juce::String arpGateVar = "arpGateVar"; // Generate: each step's own length
 inline const juce::String arpVelMin = "arpVelMin";
 inline const juce::String arpVelMax = "arpVelMax";
 inline const juce::String arpShift = "arpShift";

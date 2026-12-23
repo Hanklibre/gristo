@@ -295,43 +295,79 @@ TEST("arp: velocity follows the drum hit inside the arp's range; output is block
 
 TEST("arp: monophonic output, slides overlap, every note is released")
 {
-    EngineParams p;
-    p.pattern.fill.fill(0.9f);
-    ArpParams& a = p.arps[0];
-    a.enabled = true;
-    a.triggers[HiHat1] = true;
-    a.mode = ArpMode::Generate;
-    a.slide = 0.5f;
-    a.density = 0.8f;
-    a.gateSteps = 1.0f;
-    Engine e;
-    e.setParams(p);
-    std::vector<OutputEvent> out;
-    std::map<int, int> open;
-    int maxOpen = 0, overlaps = 0;
-    for (int i = 0; i < 400; ++i)
+    for (const float variation : { 0.0f, 1.0f })
     {
-        out.clear();
-        e.process({ true, i * 512 * 120.0 / (60.0 * 48000.0), 120.0, 48000.0, 512 }, out);
-        for (const auto& ev : out)
+        EngineParams p;
+        p.pattern.fill.fill(0.9f);
+        ArpParams& a = p.arps[0];
+        a.enabled = true;
+        a.triggers[HiHat1] = true;
+        a.mode = ArpMode::Generate;
+        a.slide = 0.5f;
+        a.density = 0.8f;
+        a.gateSteps = 1.0f;
+        a.gateVariation = variation; // whatever the lengths, the line stays clean
+        Engine e;
+        e.setParams(p);
+        std::vector<OutputEvent> out;
+        std::map<int, int> open;
+        int maxOpen = 0, overlaps = 0;
+        for (int i = 0; i < 400; ++i)
         {
-            if (ev.voice != kArpVoiceBase) continue;
-            open[ev.note] += ev.noteOn ? 1 : -1;
-            CHECK(open[ev.note] >= 0 && open[ev.note] <= 1);
-            int total = 0;
-            for (const auto& kv : open) total += kv.second;
-            overlaps += total > 1;
-            maxOpen = std::max(maxOpen, total);
+            out.clear();
+            e.process({ true, i * 512 * 120.0 / (60.0 * 48000.0), 120.0, 48000.0, 512 }, out);
+            for (const auto& ev : out)
+            {
+                if (ev.voice != kArpVoiceBase) continue;
+                open[ev.note] += ev.noteOn ? 1 : -1;
+                CHECK(open[ev.note] >= 0 && open[ev.note] <= 1);
+                int total = 0;
+                for (const auto& kv : open) total += kv.second;
+                overlaps += total > 1;
+                maxOpen = std::max(maxOpen, total);
+            }
         }
+        CHECK(maxOpen <= 2);  // at most a short slide overlap
+        CHECK(overlaps > 0);  // slides do overlap
+        out.clear();
+        e.process({ false, 0.0, 120.0, 48000.0, 512 }, out); // stop releases everything
+        for (const auto& ev : out)
+            if (ev.voice == kArpVoiceBase) open[ev.note] += ev.noteOn ? 1 : -1;
+        for (const auto& kv : open)
+            CHECK(kv.second == 0);
     }
-    CHECK(maxOpen <= 2);  // at most a short slide overlap
-    CHECK(overlaps > 0);  // slides do overlap
-    out.clear();
-    e.process({ false, 0.0, 120.0, 48000.0, 512 }, out); // stop releases everything
-    for (const auto& ev : out)
-        if (ev.voice == kArpVoiceBase) open[ev.note] += ev.noteOn ? 1 : -1;
-    for (const auto& kv : open)
-        CHECK(kv.second == 0);
+}
+
+TEST("arp: Gate Var reaches the notes played: short and long ones around the gate")
+{
+    auto lengths = [](float variation) {
+        EngineParams p = fourOnFloorKickArp();
+        ArpParams& a = p.arps[0];
+        a.clock = ArpClock::Quarter;
+        a.mode = ArpMode::Generate;
+        a.length = 16;
+        a.density = 1.0f;
+        a.slide = 0.0f;
+        a.gateSteps = 1.0f; // 1/16 at 120 bpm: 6000 samples
+        a.gateVariation = variation;
+        const auto evs = renderArp(p, {}, 256, 48000 * 16);
+        std::vector<std::int64_t> out;
+        std::int64_t on = -1;
+        for (const auto& e : evs)
+            if (e.voice == kArpVoiceBase)
+            {
+                if (!e.on && on >= 0)
+                    out.push_back(e.sample - on);
+                on = e.on ? e.sample : -1;
+            }
+        return out;
+    };
+    const auto flat = lengths(0.0f), varied = lengths(1.0f);
+    CHECK(flat.size() > 20 && varied.size() == flat.size());
+    for (const auto l : flat)
+        CHECK(std::abs(l - 6000) <= 2);
+    CHECK(*std::min_element(varied.begin(), varied.end()) <= 3002);
+    CHECK(*std::max_element(varied.begin(), varied.end()) >= 11998);
 }
 
 namespace {
@@ -429,6 +465,53 @@ TEST("arp: a clocked arp plays the same after a jump as straight through")
     CHECK_MSG(a.size() == b.size(), a.size() << " vs " << b.size());
     for (size_t i = 0; i < std::min(a.size(), b.size()); ++i)
         CHECK(a[i].note == b[i].note && std::abs(a[i].beats - b[i].beats) < 1e-3);
+}
+
+TEST("arp: Gate Var gives each generated step its own length, phrased and repeating; 0 leaves the gate alone")
+{
+    ArpParams p;
+    p.mode = ArpMode::Generate;
+    p.octaves = 2;
+    p.length = 16;
+    p.density = 0.7f;
+    p.accent = 0.3f;
+    const ArpPool pool = Arp::pool(p, nullptr, 0);
+    double sumLog = 0.0, accents = 0.0, plain = 0.0, beforeRest = 0.0, repeats = 0.0;
+    int notes = 0, accentCount = 0, plainCount = 0, restCount = 0, repeatCount = 0, varied = 0;
+    for (std::uint32_t seed = 1; seed <= 300; ++seed)
+    {
+        const ArpPattern pattern = Arp::pattern(seed, 0.0f, 0);
+        float shortest = 9.0f, longest = 0.0f;
+        for (int k = 0; k < p.length; ++k)
+        {
+            p.gateVariation = 0.0f;
+            const ArpNote flat = Arp::noteFor(p, pool, pattern, k, 0);
+            CHECK(flat.gateScale == 1.0f);
+            p.gateVariation = 1.0f;
+            const ArpNote n = Arp::noteFor(p, pool, pattern, k, 0);
+            CHECK(n.play == flat.play && n.note == flat.note && n.accent == flat.accent && n.slide == flat.slide);
+            if (!n.play)
+                continue;
+            CHECK(n.gateScale >= 0.25f && n.gateScale <= 4.0f);
+            CHECK(Arp::noteFor(p, pool, pattern, k + p.length, 3).gateScale == n.gateScale); // it belongs to the pattern
+            shortest = std::min(shortest, n.gateScale);
+            longest = std::max(longest, n.gateScale);
+            const double l = std::log2(n.gateScale);
+            const ArpNote next = Arp::noteFor(p, pool, pattern, k + 1, 0);
+            sumLog += l;
+            ++notes;
+            if (n.accent) { accents += l; ++accentCount; }
+            else if (!next.play) { beforeRest += l; ++restCount; }
+            else if (next.note == n.note) { repeats += l; ++repeatCount; }
+            else { plain += l; ++plainCount; }
+        }
+        varied += longest >= 2.0f * shortest;
+    }
+    CHECK_MSG(std::abs(sumLog / notes) < 0.2, "mean " << sumLog / notes); // as long overall as the gate says
+    CHECK(varied > 290);
+    CHECK(accents / accentCount > plain / plainCount + 0.3);
+    CHECK(beforeRest / restCount > plain / plainCount + 0.3);
+    CHECK(repeats / repeatCount < plain / plainCount - 0.3);
 }
 
 TEST("arp: Post triggers muted for a while don't all play at once when unmuted")

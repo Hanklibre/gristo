@@ -1366,7 +1366,7 @@ void GristoView::timerCallback()
         for (juce::Component* c : std::initializer_list<juce::Component*> { &arpScale_.box, &arpScale_.label, arpRoot_.get(), &arpRootLabel_,
                                                                           &arpLength_.slider, &arpLength_.label, &arpDensity_.slider,
                                                                           &arpDensity_.label, &arpAccent_.slider, &arpAccent_.label,
-                                                                          &arpSlide_.slider, &arpSlide_.label, &arpMutate_.slider,
+                                                                          &arpSlide_.slider, &arpSlide_.label, &arpGateVar_.slider, &arpGateVar_.label, &arpMutate_.slider,
                                                                           &arpMutate_.label, &arpNew_ })
             c->setAlpha(gen ? 1.0f : 0.35f);
         for (juce::Component* c : std::initializer_list<juce::Component*> { &arpOrder_.box, &arpOrder_.label })
@@ -2867,9 +2867,9 @@ void GristoView::resized()
             wide(*arpRoot_, 438, r2, 90, 26);
         field(arpScale_, 536, r2, 142);
         wide(arpNew_, 686, r2, 74, 26);
-        Knob* knobs[] = { &arpOctaves_, &arpGate_, &arpProb_, &arpProbRandom_, &arpLength_, &arpDensity_, &arpAccent_, &arpSlide_, &arpMutate_ };
-        for (int i = 0; i < 9; ++i)
-            placeKnob(*knobs[i], { px + sx(20 + i * 82 + (i >= 4 ? 8 : 0)) + (digitone_ ? 12 : 0), py + 140, 78, 104 });
+        Knob* knobs[] = { &arpOctaves_, &arpGate_, &arpProb_, &arpProbRandom_, &arpLength_, &arpDensity_, &arpAccent_, &arpSlide_, &arpGateVar_, &arpMutate_ };
+        for (int i = 0; i < 10; ++i)
+            placeKnob(*knobs[i], { px + sx(20 + i * 74 + (i >= 4 ? 8 : 0)) + (digitone_ ? 12 : 0), py + 140, 74, 104 });
         const int out = py + 256;
         if (arpChannel_ != nullptr)
             arpChannel_->setBounds(px + 84, out, 92, 22);

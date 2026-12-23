@@ -28,7 +28,8 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
   1/32), and restarts every 1/2/4/8/16 bars. *Arp*
   mode plays the chord you hold on MIDI in (Up / Down / Up-Down / Random / As
   Played, 1–4 octaves, Latch). *Generate* mode is a Sting-style sequencer:
-  pattern length, density (rests), accents, slides and Mutate, over the held
+  pattern length, density (rests), accents, slides, Gate Var (each step its own
+  length: accents and notes before a rest ring, repeats are cut short) and Mutate, over the held
   notes or a scale. Velocity follows the drum hit, mapped into each arp's range,
   and each arp has its own MIDI channel.
 * **Chords:** a harmony map instead of a chord list. Columns are a chain of

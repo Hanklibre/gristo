@@ -745,6 +745,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
     for (int a = 0; a < kNumArps; ++a)
         layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { laneId(arpClock, a), kVersion },
                                                                 "Arp " + juce::String(a + 1) + " Clock", clocks, 0));
+    // The generated line's own note lengths, last
+    for (int a = 0; a < kNumArps; ++a)
+        layout.add(percentParam(laneId(arpGateVar, a), "Arp " + juce::String(a + 1) + " Gate Variation", 0.0f));
     return layout;
 }
 
@@ -858,6 +861,7 @@ EngineParams readEngineParams(const juce::AudioProcessorValueTreeState& s, const
         ap.mutate = load(s, laneId(arpMutate, a));
         ap.seed = static_cast<std::uint32_t>(load(s, laneId(arpSeed, a)));
         ap.gateSteps = load(s, laneId(arpGate, a));
+        ap.gateVariation = load(s, laneId(arpGateVar, a));
         ap.shift = static_cast<int>(load(s, laneId(arpShift, a)));
         ap.probability = load(s, laneId(arpProbability, a));
         ap.probabilityRandom = load(s, laneId(arpProbabilityRandom, a));

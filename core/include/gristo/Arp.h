@@ -107,6 +107,7 @@ struct ArpParams
 
     // Output
     float gateSteps = 2.0f; // note length in 16ths (slides overlap the next note)
+    float gateVariation = 0.0f; // Generate: how far each step's own length leaves the gate
     float probability = 1.0f;       // chance each step plays; skipped steps still advance
     float probabilityRandom = 0.0f; // Beads-style: moves Probability per bar (+-0.5 at 100 %)
     bool followChords = false;      // use the chord sequencer's current chord as held notes
@@ -130,6 +131,7 @@ struct ArpStepValues
     float rest = 0.0f;
     float accent = 0.0f;
     float slide = 0.0f;
+    float gate = 0.5f; // leans short (0) or long (1)
 };
 
 struct ArpPattern
@@ -150,6 +152,7 @@ struct ArpNote
     int note = 60;
     bool accent = false;
     bool slide = false;
+    float gateScale = 1.0f; // of the gate: 1/4 .. 4
 };
 
 class Arp

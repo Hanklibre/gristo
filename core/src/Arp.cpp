@@ -16,6 +16,7 @@ constexpr std::uint32_t kSlideStream = 0xA2904u;
 constexpr std::uint32_t kWalkStream = 0xA2905u;
 constexpr std::uint32_t kMutateStream = 0xA2906u;
 constexpr std::uint32_t kOrderStream = 0xA2907u;
+constexpr std::uint32_t kGateStream = 0xA2908u;
 
 struct ScaleDef
 {
@@ -49,7 +50,28 @@ ArpStepValues randomStep(std::uint32_t seed, std::int64_t salt, int i)
     s.rest = rnd::unit(rnd::hash(seed, kRestStream, salt, i));
     s.accent = rnd::unit(rnd::hash(seed, kAccentStream, salt, i));
     s.slide = rnd::unit(rnd::hash(seed, kSlideStream, salt, i));
+    s.gate = rnd::unit(rnd::hash(seed, kGateStream, salt, i));
     return s;
+}
+
+// A step's own length, as a player would phrase the line: accents and notes with a rest
+// after them ring, a note about to be repeated is cut short so the repeat speaks, and the
+// rest leans one way or the other by the pattern's own dice. Whole octaves of length
+// (1/4, 1/2, 1, 2, 4 times the gate) at full, so a few lengths recur instead of a blur.
+float gateScale(const ArpParams& p, const ArpStepValues& s, bool accent, bool restNext, bool repeatNext)
+{
+    const float amount = std::clamp(p.gateVariation, 0.0f, 1.0f);
+    if (amount <= 0.0f)
+        return 1.0f;
+    float lean = (s.gate - 0.5f) * 3.6f;
+    if (accent)
+        lean += 0.8f;
+    if (restNext)
+        lean += 0.8f;
+    else if (repeatNext)
+        lean -= 1.0f;
+    lean -= 0.3f; // the two that lengthen are more common: keep the line as long overall
+    return std::exp2(amount * std::clamp(std::round(lean), -2.0f, 2.0f));
 }
 
 } // namespace
@@ -208,11 +230,14 @@ ArpNote Arp::noteFor(const ArpParams& p, const ArpPool& pool, const ArpPattern& 
         const ArpStepValues& s = pattern.steps[static_cast<size_t>(k % length)];
         if (s.rest >= std::clamp(p.density, 0.0f, 1.0f))
             return out; // rest
-        const int index = std::min(n - 1, static_cast<int>(s.pitch * static_cast<float>(n)));
+        auto indexOf = [n](const ArpStepValues& step) { return std::min(n - 1, static_cast<int>(step.pitch * static_cast<float>(n))); };
+        const int index = indexOf(s);
         out.play = true;
         out.note = pool.notes[static_cast<size_t>(index)];
         out.accent = s.accent < std::clamp(p.accent, 0.0f, 1.0f);
         out.slide = s.slide < std::clamp(p.slide, 0.0f, 1.0f);
+        const ArpStepValues& next = pattern.steps[static_cast<size_t>((k + 1) % length)];
+        out.gateScale = gateScale(p, s, out.accent, next.rest >= std::clamp(p.density, 0.0f, 1.0f), indexOf(next) == index);
         return out;
     }
 

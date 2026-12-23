@@ -566,7 +566,9 @@ void ArpView::paint(juce::Graphics& g)
             continue;
         }
         const float h = col.getHeight() * heightOf(n.note);
-        const auto bar = col.withTop(col.getBottom() - h);
+        // With Gate Var a bar is as wide as its note is long (the gate itself a bit under full).
+        const float length = juce::jlimit(0.3f, 1.0f, 1.0f - 0.3f * params_.gateVariation + 0.17f * std::log2(n.gateScale));
+        const auto bar = col.withTop(col.getBottom() - h).withWidth(generate ? col.getWidth() * length : col.getWidth());
         g.setColour(colour.withAlpha(n.accent ? 1.0f : 0.6f));
         g.fillRoundedRectangle(bar, 2.0f);
         if (n.accent)

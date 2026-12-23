@@ -410,7 +410,7 @@ private:
     Toggle arpOn_, arpLatch_;
     Toggle arpTriggers_[gristo::kNumVoices];
     Choice arpMode_, arpReset_, arpOrder_, arpScale_, arpDivide_, arpTrigMute_, arpClock_, chordStabMute_;
-    Knob arpOctaves_, arpGate_, arpLength_, arpDensity_, arpAccent_, arpSlide_, arpMutate_, arpProb_, arpProbRandom_;
+    Knob arpOctaves_, arpGate_, arpLength_, arpDensity_, arpAccent_, arpSlide_, arpGateVar_, arpMutate_, arpProb_, arpProbRandom_;
     Toggle arpFollow_;
     juce::TextButton arpNew_;
     juce::Label arpRootLabel_, arpOutLabel_;

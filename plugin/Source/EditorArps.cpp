@@ -128,7 +128,7 @@ std::vector<juce::Component*> GristoView::arpPageComponents()
     for (auto& t : arpTriggers_)
         list.push_back(&t.button);
     list.push_back(&arpFollow_.button);
-    for (Knob* k : { &arpOctaves_, &arpGate_, &arpLength_, &arpDensity_, &arpAccent_, &arpSlide_, &arpMutate_, &arpProb_, &arpProbRandom_ })
+    for (Knob* k : { &arpOctaves_, &arpGate_, &arpLength_, &arpDensity_, &arpAccent_, &arpSlide_, &arpGateVar_, &arpMutate_, &arpProb_, &arpProbRandom_ })
     {
         list.push_back(&k->slider);
         list.push_back(&k->label);
@@ -165,6 +165,7 @@ void GristoView::setupArpPage()
     setupKnob(arpDensity_, p::laneId(p::arpDensity, 0), "Density");
     setupKnob(arpAccent_, p::laneId(p::arpAccent, 0), "Accent");
     setupKnob(arpSlide_, p::laneId(p::arpSlide, 0), "Slide");
+    setupKnob(arpGateVar_, p::laneId(p::arpGateVar, 0), "Gate Var");
     setupKnob(arpMutate_, p::laneId(p::arpMutate, 0), "Mutate");
     setupKnob(arpProb_, p::laneId(p::arpProbability, 0), "Prob");
     setupRandomKnob(arpProbRandom_, p::laneId(p::arpProbabilityRandom, 0), "Random");
@@ -195,17 +196,18 @@ void GristoView::setupArpPage()
     setHelp(arpOutLabel_, "MIDI out range", "Where this arp's notes land, and how to set up the Instrument Rack chain in Live. Red = it overlaps the drums, another arp or the chords.");
     setHelp(arpRootLabel_, "Root", "Generate mode: key root and lowest note when no notes are held.");
     setHelp(arpOctaves_, "Octaves", "How many octaves the notes are spread over.");
-    setHelp(arpGate_, "Gate", "Note length in 16ths. Slides hold until the next note.");
+    setHelp(arpGate_, "Gate", "Note length in 16ths, the same for every note unless Gate Var is up. Slides hold until the next note.");
     setHelp(arpLength_, "Length", "Generate: number of steps in the pattern before it repeats (within the reset).");
     setHelp(arpDensity_, "Density", "Generate: share of steps that play. Lower = more rests, even if the drum is busy.");
     setHelp(arpAccent_, "Accent", "Generate: share of steps played at full velocity.");
     setHelp(arpSlide_, "Slide", "Generate: share of steps that overlap into the next note (glide on a mono synth).");
+    setHelp(arpGateVar_, "Gate Var", "Generate: gives each step its own length around Gate, as part of the pattern. Accents and notes before a rest ring, repeated notes are cut short. Up to 1/4 or 4 times the gate; 0 = all the same.");
     setHelp(arpMutate_, "Mutate", "Generate: share of steps re-rolled at every reset, so the pattern slowly evolves.");
     setHelp(arpNew_, "New pattern", "Roll a new generated pattern. It is saved with the project.");
     setHelp(arpProb_, "Probability", "Chance each arp step plays, independent of the drums' Probability (the arp follows the drum pattern as written). Skipped steps still move it on.");
     setHelp(arpProbRandom_, "Probability Random", "Moves Probability up and down from bar to bar (up to +-50%).");
     setHelp(arpFollow_.button, "Follow chords", "Use the Chords page's progression as this arp's notes, instead of the keys / MIDI in.");
-    setHelp(arpView_, "Arp notes", "Bars = pitch, outlines = rests, dots = accents, lines = slides; bright column = current step. Drop a lane here to transpose (up to an octave).");
+    setHelp(arpView_, "Arp notes", "Bars = pitch, their width = length (with Gate Var), outlines = rests, dots = accents, lines = slides; bright column = current step. Drop a lane here to transpose (up to an octave).");
 }
 
 void GristoView::bindArp(int arp)
@@ -242,6 +244,7 @@ void GristoView::bindArp(int arp)
     bindKnob(arpDensity_, p::laneId(p::arpDensity, arp));
     bindKnob(arpAccent_, p::laneId(p::arpAccent, arp));
     bindKnob(arpSlide_, p::laneId(p::arpSlide, arp));
+    bindKnob(arpGateVar_, p::laneId(p::arpGateVar, arp));
     bindKnob(arpMutate_, p::laneId(p::arpMutate, arp));
     bindKnob(arpProb_, p::laneId(p::arpProbability, arp));
     bindKnob(arpProbRandom_, p::laneId(p::arpProbabilityRandom, arp));
