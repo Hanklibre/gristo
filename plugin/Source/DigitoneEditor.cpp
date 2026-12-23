@@ -14,7 +14,7 @@ namespace {
 constexpr int kTopH = 92;
 constexpr int kPanelY = kTopH + 8, kPanelH = 400;
 constexpr int kGrooveX = 8, kGrooveW = 340;
-constexpr int kTracksX = kGrooveX + kGrooveW + 8, kTracksW = 444;
+constexpr int kTracksX = kGrooveX + kGrooveW + 8, kTracksW = 472;
 constexpr int kChordsX = kTracksX + kTracksW + 8, kChordsW = DigitoneView::kWidth - kChordsX - 8;
 constexpr int kBottomY = kPanelY + kPanelH + 8, kBottomH = DigitoneView::kHeight - kBottomY - 8;
 constexpr int kPatternW = 560;
@@ -72,6 +72,7 @@ DigitoneView::DigitoneView(GristoProcessor& proc)
     : processor_(proc), mapPad_(proc.state, previewEngine_.map()), harmonyPad_(proc.state), patternView_(previewEngine_), laneEditor_(proc)
 {
     setLookAndFeel(&lookAndFeel_.get());
+    setWantsKeyboardFocus(true);
 
     // --- Top bar: transport, presets, undo / mutate / dice, the MIDI out and the scenes.
     for (auto* b : { &playButton_, &presetPrev_, &presetName_, &presetNext_, &undo_, &mutate_, &dice_, &clock_, &setup_ })
@@ -140,7 +141,17 @@ DigitoneView::DigitoneView(GristoProcessor& proc)
             row.on.setColour(juce::TextButton::buttonOnColourId, partColour(part));
         }
         if (arp)
+        {
             setupSwitch(row.follow, row.followAttachment, p::laneId(p::arpFollow, part - gristo::kNumVoices));
+            // Short names, as on the Digitone's own arpeggiator: D dotted, T triplet.
+            for (int c = 0; c < static_cast<int>(gristo::ArpClock::Count); ++c)
+                row.clock.addItem(c == 0 ? juce::String("Drums")
+                                         : juce::String(gristo::arpClockName(static_cast<gristo::ArpClock>(c))).replace(" dotted", "D").replace(" triplet", "T"),
+                                  c + 1);
+            styleCombo(row.clock);
+            addAndMakeVisible(row.clock);
+            row.clockAttachment = std::make_unique<ComboIdAttachment>(*processor_.state.getParameter(p::laneId(p::arpClock, part - gristo::kNumVoices)), row.clock);
+        }
         setupSwitch(row.mute, row.muteAttachment, p::voiceId(p::partMute, part));
         row.mute.setColour(juce::TextButton::buttonOnColourId, colours::hot);
         setupKnob(row.amount, amountId(part), drum ? "Fill" : arp ? "Notes" : "Chance", true);
@@ -424,6 +435,30 @@ void DigitoneView::mouseDown(const juce::MouseEvent& e)
     sceneMenuPress_ = e.mods.isPopupMenu();
 }
 
+bool DigitoneView::keyPressed(const juce::KeyPress& key)
+{
+    // The same keys as Gristo's.
+    if (key == juce::KeyPress('z', juce::ModifierKeys::commandModifier, 0))
+        return processor_.canUndo() && (processor_.undo(), true);
+    if (key == juce::KeyPress('y', juce::ModifierKeys::commandModifier, 0)
+        || key == juce::KeyPress('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0))
+        return processor_.canRedo() && (processor_.redo(), true);
+    if (key.getModifiers().isAnyModifierKeyDown())
+        return false;
+    if (key.isKeyCode(juce::KeyPress::spaceKey))
+        playButton_.triggerClick();
+    else if (key == juce::KeyPress('m'))
+        mutate_.triggerClick();
+    else if (const int scene = key.getKeyCode() - '1'; scene >= 0 && scene < GristoProcessor::kNumScenes)
+    {
+        if (processor_.sceneUsed(scene)) // a key only recalls; storing takes a tap
+            processor_.recallScene(scene);
+    }
+    else
+        return false;
+    return true;
+}
+
 void DigitoneView::mouseUp(const juce::MouseEvent& e)
 {
     for (int i = 0; i < GristoProcessor::kNumScenes; ++i)
@@ -438,6 +473,7 @@ void DigitoneView::mouseUp(const juce::MouseEvent& e)
 
 void DigitoneView::timerCallback()
 {
+    keepAppKeyFocus(*this);
     gristo::EngineParams params = p::readEngineParams(processor_.state, processor_.modPoints, &processor_.stepEdits, &processor_.circleSteps, &processor_.playedSteps);
     for (int k = 0; k < gristo::kNumLfos; ++k)
         params.modulation.lanes[static_cast<size_t>(gristo::kLfoSourceBase + k)].lfo.bpm = processor_.displayBpm.load();
@@ -453,6 +489,8 @@ void DigitoneView::timerCallback()
     {
         auto& row = rows_[static_cast<size_t>(part)];
         row.track.setValue(intParameter(row.channelId));
+        if (row.onAttachment != nullptr)
+            row.on.setButtonText(row.on.getToggleState() ? "On" : "Off");
         float& a = activity_[static_cast<size_t>(part)];
         const float hit = processor_.displayActivity[static_cast<size_t>(part)].exchange(0.0f, std::memory_order_relaxed);
         const float next = std::max(a * 0.8f, hit > 0.0f ? 0.4f + 0.6f * hit : 0.0f);
@@ -552,7 +590,8 @@ void DigitoneView::paint(juce::Graphics& g)
         g.fillEllipse(led);
         g.setColour(colours::text);
         g.setFont(juce::FontOptions(14.0f, juce::Font::bold));
-        g.drawText(gristo::partName(part), r.removeFromLeft(66), juce::Justification::centredLeft);
+        g.drawText(gristo::partName(part), r.removeFromLeft(part < gristo::kNumVoices + gristo::kNumArps && part >= gristo::kNumVoices ? 46 : 66),
+                   juce::Justification::centredLeft);
     }
 
     drawPanel(g, { kChordsX, kPanelY, kChordsW, kPanelH }, "Chords");
@@ -606,8 +645,8 @@ void DigitoneView::resized()
     {
         auto& row = rows_[static_cast<size_t>(part)];
         auto r = trackRowArea(part);
-        r.removeFromLeft(24 + 68);
-        row.track.setBounds(r.removeFromRight(96).reduced(0, 2));
+        r.removeFromLeft(24 + (row.clockAttachment != nullptr ? 46 : 68));
+        row.track.setBounds(r.removeFromRight(76).reduced(0, 2));
         r.removeFromRight(6);
         auto knob = r.removeFromRight(84);
         row.amount.slider.setBounds(knob.removeFromLeft(34));
@@ -618,6 +657,11 @@ void DigitoneView::resized()
         if (row.followAttachment != nullptr)
             row.follow.setBounds(r.removeFromRight(56).reduced(0, 2));
         r.removeFromRight(4);
+        if (row.clockAttachment != nullptr)
+        {
+            row.clock.setBounds(r.removeFromRight(74).reduced(0, 2));
+            r.removeFromRight(4);
+        }
         if (row.onAttachment != nullptr)
             row.on.setBounds(r.removeFromRight(40).reduced(0, 2));
     }

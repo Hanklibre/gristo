@@ -19,6 +19,7 @@ public:
     ~DigitoneView() override;
     void paint(juce::Graphics&) override;
     void resized() override;
+    bool keyPressed(const juce::KeyPress&) override;
 
     std::function<void()> onSetupRequested;
 
@@ -34,8 +35,10 @@ private:
     {
         juce::TextButton on { "On" }, follow { "Follow" }, mute { "M" };
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> onAttachment, followAttachment, muteAttachment;
+        juce::ComboBox clock; // arps: what steps them, the drums or a note value
+        std::unique_ptr<ComboIdAttachment> clockAttachment;
         Knob amount;
-        Stepper track { "Trk" };
+        Stepper track { {} }; // the panel's header names it
         juce::String channelId;
     };
 
