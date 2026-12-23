@@ -317,6 +317,7 @@ private:
     int pressedSlot_ = -1, moveTo_ = -1; // dragging a slot: where it would go (an index between slots)
     bool moving_ = false;
     int insertionAt(float x) const;
+    void showSlotMenu(int slot); // its length, Duplicate, Fit, Remove
     float resizeScale_ = 1.0f;
     static constexpr float kMinSlot = 30.0f, kPlusSlot = 36.0f;
 };

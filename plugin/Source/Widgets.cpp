@@ -1890,34 +1890,7 @@ void ProgressionStrip::mouseDown(const juce::MouseEvent& e)
     const int slot = slotAt(e.position.x);
     if (e.mods.isPopupMenu())
     {
-        if (slot >= n)
-            return;
-        selected_ = slot;
-        repaint();
-        juce::PopupMenu lengths;
-        const int current = beats_[static_cast<size_t>(slot)];
-        for (int b : { 1, 2, 3, 4, 5, 6, 7, 8, 12, 16 })
-            lengths.addItem(100 + b, lengthName(b) + (b < 4 ? "  (" + juce::String(b) + (b == 1 ? " beat)" : " beats)") : juce::String()), true, b == current);
-        juce::PopupMenu menu;
-        menu.addSectionHeader(gristo::Chords::name(params_, gristo::Chords::cellFromCode(slots_[static_cast<size_t>(slot)])));
-        menu.addSubMenu("Length", lengths);
-        menu.addItem(2, "Duplicate", n < gristo::kMaxProgression);
-        menu.addItem(4, "Fit the neighbours to it", n > 1);
-        menu.addItem(3, "Remove");
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition(), [this, slot](int result) {
-            if (result >= 100 && onLength)
-                onLength(slot, result - 100);
-            else if (result == 2 && onDuplicate)
-                onDuplicate(slot);
-            else if (result == 4 && onFit)
-                onFit(slot);
-            else if (result == 3 && onRemove)
-            {
-                onRemove(slot);
-                selected_ = -1;
-            }
-            repaint();
-        });
+        showSlotMenu(slot);
         return;
     }
     pressedSlot_ = slot < n ? slot : -1;
@@ -1939,6 +1912,41 @@ int ProgressionStrip::insertionAt(float x) const
         if (x < slotArea(k).getCentreX())
             return k;
     return n;
+}
+
+void ProgressionStrip::showSlotMenu(int slot)
+{
+    const int n = count();
+    if (slot < 0 || slot >= n)
+        return;
+    selected_ = slot;
+    repaint();
+    juce::PopupMenu lengths;
+    const int current = beats_[static_cast<size_t>(slot)];
+    for (int b : { 1, 2, 3, 4, 5, 6, 7, 8, 12, 16 })
+        lengths.addItem(100 + b, lengthName(b) + (b < 4 ? "  (" + juce::String(b) + (b == 1 ? " beat)" : " beats)") : juce::String()), true, b == current);
+    juce::PopupMenu menu;
+    menu.addSectionHeader(gristo::Chords::name(params_, gristo::Chords::cellFromCode(slots_[static_cast<size_t>(slot)])));
+    menu.addSubMenu("Length", lengths);
+    menu.addItem(2, "Duplicate", n < gristo::kMaxProgression);
+    menu.addItem(4, "Fit the neighbours to it", n > 1);
+    menu.addItem(3, "Remove");
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition(), [this, slot, safe = juce::Component::SafePointer<ProgressionStrip>(this)](int result) {
+        if (safe == nullptr)
+            return;
+        if (result >= 100 && onLength)
+            onLength(slot, result - 100);
+        else if (result == 2 && onDuplicate)
+            onDuplicate(slot);
+        else if (result == 4 && onFit)
+            onFit(slot);
+        else if (result == 3 && onRemove)
+        {
+            onRemove(slot);
+            selected_ = -1;
+        }
+        repaint();
+    });
 }
 
 void ProgressionStrip::mouseDrag(const juce::MouseEvent& e)
@@ -1969,7 +1977,7 @@ void ProgressionStrip::mouseDrag(const juce::MouseEvent& e)
     }
 }
 
-void ProgressionStrip::mouseUp(const juce::MouseEvent&)
+void ProgressionStrip::mouseUp(const juce::MouseEvent& e)
 {
     if (resizing_ >= 0)
     {
@@ -1988,6 +1996,8 @@ void ProgressionStrip::mouseUp(const juce::MouseEvent&)
             onMove(pressedSlot_, to);
         selected_ = -1;
     }
+    else if (e.getLengthOfMousePress() > 600) // touch has no right-click: a long press opens the menu
+        showSlotMenu(pressedSlot_);
     else
     {
         selected_ = selected_ == pressedSlot_ ? -1 : pressedSlot_;
