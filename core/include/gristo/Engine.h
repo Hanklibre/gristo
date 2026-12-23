@@ -203,6 +203,7 @@ private:
     void compStep(std::int64_t step, double beats, double ppqStart, double bpm, float lo, float hi);
     double graceBeats(double bpm) const;
     void processChords(double ppqStart, double ppqEnd, double bpm);
+    void emitPending(double ppqStart, double ppqEnd, double beatsPerSample, int numSamples, std::vector<OutputEvent>& out);
     // Stabs: the loudest hit of the stab drums at a step (and the earliest time any of
     // them could sound); the index of that stab hit in its bar, for Every.
     bool stabHit(std::int64_t step, double bpm, HitInfo& best, double& earliest) const;
@@ -237,6 +238,8 @@ private:
     std::int64_t chordKeySerial_ = 0;
     double expectedPpq_ = 0.0;
     bool needsResync_ = true;
+    bool idleKeys_ = false; // stopped, with the chords played from keys on their own clock
+    double idlePpq_ = 0.0;
 };
 
 } // namespace gristo

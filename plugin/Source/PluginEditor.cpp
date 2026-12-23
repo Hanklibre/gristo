@@ -42,7 +42,7 @@ GristoView::GristoView(GristoProcessor& proc)
             onKeysToggled();
     };
     addAndMakeVisible(keysButton_);
-    setHelp(keysButton_, "Keys", "Shows a keyboard to play chords into the arps (Arp mode) without a MIDI keyboard.");
+    setHelp(keysButton_, "Keys", "Shows a keyboard, for when there is no MIDI keyboard. With the chords Played by Keys, the white keys from C1 pick the chord (the seven around home, the next octave one row richer), also while stopped; other keys play into the arps (Arp mode).");
     setupPresetBar();
 
     setupKnob(chaos_, p::chaos, "Chaos");

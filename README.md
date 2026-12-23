@@ -119,6 +119,12 @@ Gristo.
   timestamped (about a millisecond, not a whole buffer), and the clock and lane CCs
   are there too (off by default).
 
+### Fixed: chords Played by Keys while stopped
+
+* With the chords **Played by Keys**, a key now plays its chord at once with the transport
+  stopped too (MIDI keyboard or the on-screen keys); before, nothing sounded until Play.
+  The drums and arps still wait for Play.
+
 ### Pianos, harp, guitar and clavinet that answer the touch
 
 * **Six new chord sounds** in a new **Acoustic** group of the sound menu (with Nylon

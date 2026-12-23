@@ -1833,3 +1833,55 @@ TEST("plugin: the Digitone lane targets are valid CCs, each found again by its C
         CHECK(juce::roundToInt(getParam(dn, p::voiceId(p::voiceChannel, part))) != digitone::kFxChannel);
     CHECK(juce::roundToInt(getParam(dn, p::chordChannel)) != digitone::kFxChannel);
 }
+
+TEST("plugin: played by Keys, the chords sound while stopped too, and nothing else does")
+{
+    auto proc = std::make_unique<GristoProcessor>();
+    proc->prepareToPlay(48000.0, 256);
+    setParam(*proc, p::freeRun, 0.0f);
+    setParam(*proc, p::chordOn, 1.0f);
+    setParam(*proc, p::chordMode, 1.0f); // Keys
+    setParam(*proc, p::laneId(p::arpOn, 0), 1.0f);
+    setParam(*proc, p::laneId(p::arpMode, 0), 1.0f);
+    proc->pump(2);
+    const int chordChannel = static_cast<int>(getParam(*proc, p::chordChannel));
+    int ons = 0, offs = 0, others = 0;
+    auto run = [&](int blocks, std::function<void()> before) {
+        juce::AudioBuffer<float> buffer(2, 256);
+        float peak = 0.0f;
+        for (int b = 0; b < blocks; ++b)
+        {
+            if (b == 0 && before)
+                before();
+            juce::MidiBuffer midi;
+            proc->processBlock(buffer, midi);
+            peak = std::max(peak, buffer.getMagnitude(0, 256));
+            for (const auto meta : midi)
+            {
+                const auto m = meta.getMessage();
+                if (m.getChannel() == chordChannel)
+                {
+                    ons += m.isNoteOn() ? 1 : 0;
+                    offs += m.isNoteOff() ? 1 : 0;
+                }
+                else if (m.isNoteOn())
+                    ++others;
+            }
+        }
+        return peak;
+    };
+    // The on-screen keys (they join MIDI in): D1 down, the chord at once and audible.
+    const float heard = run(40, [&] { proc->keyboardState.noteOn(1, 38, 0.8f); });
+    CHECK_MSG(ons == 4 && offs == 0, ons << " ons " << offs << " offs");
+    CHECK(heard > 0.01f);
+    CHECK(others == 0); // the drums and arps wait for Play
+    run(40, [&] { proc->keyboardState.noteOff(1, 38, 0.0f); });
+    CHECK(offs == 4);
+    // Held into Play: the chord carries on, nothing hangs, and the rest starts.
+    ons = offs = 0;
+    run(10, [&] { proc->keyboardState.noteOn(1, 40, 0.8f); });
+    run(200, [&] { setParam(*proc, p::freeRun, 1.0f); });
+    run(10, [&] { proc->keyboardState.noteOff(1, 40, 0.0f); });
+    CHECK_MSG(ons == offs && ons > 0, ons << " ons " << offs << " offs");
+    CHECK(others > 0);
+}

@@ -793,12 +793,34 @@ void Engine::resync(double ppqStart)
 
 void Engine::process(const BlockInfo& block, std::vector<OutputEvent>& out)
 {
+    if (!block.playing && block.numSamples > 0 && block.sampleRate > 0.0 && chordsActive()
+        && params_.chords.mode == HarmonyMode::Keys && params_.chords.play == ChordPlay::Held)
+    {
+        // Chords played from keys are an instrument: they sound while stopped too, on a
+        // clock of their own (the drums and arps wait for Play).
+        if (!idleKeys_)
+        {
+            flushNoteOffs(out);
+            needsResync_ = true;
+            idleKeys_ = true;
+            idlePpq_ = 0.0;
+        }
+        const double bpm = block.bpm > 0.0 ? block.bpm : 120.0;
+        const double beatsPerSample = bpm / (60.0 * block.sampleRate);
+        const double ppqStart = idlePpq_;
+        const double ppqEnd = ppqStart + block.numSamples * beatsPerSample;
+        idlePpq_ = ppqEnd;
+        processChords(ppqStart, ppqEnd, bpm);
+        emitPending(ppqStart, ppqEnd, beatsPerSample, block.numSamples, out);
+        return;
+    }
     if (!block.playing || block.numSamples <= 0 || block.bpm <= 0.0 || block.sampleRate <= 0.0)
     {
         if (!block.playing)
         {
             flushNoteOffs(out);
             needsResync_ = true;
+            idleKeys_ = false;
         }
         return;
     }
@@ -812,6 +834,7 @@ void Engine::process(const BlockInfo& block, std::vector<OutputEvent>& out)
         flushNoteOffs(out);
         resync(ppqStart);
     }
+    idleKeys_ = false;
     expectedPpq_ = ppqEnd;
 
     // Walk each voice forward until its next step starts after this block.
@@ -834,7 +857,11 @@ void Engine::process(const BlockInfo& block, std::vector<OutputEvent>& out)
     processChords(ppqStart, ppqEnd, block.bpm);
     for (int a = 0; a < kNumArps; ++a)
         processArp(a, ppqStart, ppqEnd, block.bpm);
+    emitPending(ppqStart, ppqEnd, beatsPerSample, block.numSamples, out);
+}
 
+void Engine::emitPending(double ppqStart, double ppqEnd, double beatsPerSample, int numSamples, std::vector<OutputEvent>& out)
+{
     // Emit everything due before the end of the block, note-offs first on ties.
     std::stable_sort(pending_.begin(), pending_.end(), [](const Pending& a, const Pending& b) {
         if (a.beats != b.beats) return a.beats < b.beats;
@@ -848,7 +875,7 @@ void Engine::process(const BlockInfo& block, std::vector<OutputEvent>& out)
         // The small epsilon keeps onsets that land exactly on a sample boundary from
         // rounding down to the previous sample.
         const double offset = std::floor((p.beats - ppqStart) / beatsPerSample + 1e-6);
-        const int sample = static_cast<int>(std::clamp(offset, 0.0, static_cast<double>(block.numSamples - 1)));
+        const int sample = static_cast<int>(std::clamp(offset, 0.0, static_cast<double>(numSamples - 1)));
         // Muted parts: hold back the note-on and, later, its note-off.
         {
             const bool drum = p.voice < kNumVoices;
