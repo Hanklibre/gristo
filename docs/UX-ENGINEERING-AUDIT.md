@@ -185,5 +185,17 @@ Round of 23 Dec 2026, later (UI cleanup, arp clock, Yield on the returns):
 - Engineering: about 130 lines of controls that were built and never shown are gone, and
   the arp and chord blocks no longer have a coordinate system of their own.
 
+Round of 23 Dec 2026, last (Gristo DN on the full editor; replaces the one screen above):
+
+- UX 9 (disclosure): the one screen left out what the app is used for (chord sequencing,
+  the arps' settings and Generate, step edits, the Feel tab). DN is now Gristo's editor
+  with the sound controls hidden: the Play page is the simple view, Edit the rest.
+- UX 7 (fewer steps): chords start as a progression to change, styles sit on the chords
+  page, trying a chord sounds it on the Digitone.
+- UX 11 (touch): a long press opens what a right-click does on scenes and chord slots.
+- Engineering: one editor for both apps, so a sequencing feature is made once. Tests pin
+  the DN defaults, the tried chords' MIDI (every note let go) and that the factory
+  presets keep their chords.
+
 Still open: the tablet layout (5), juxtaposing two patterns side by side (UX 14), host
 sync status at a glance (UX 6), splitting `paint` and `resized` by page.

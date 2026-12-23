@@ -84,33 +84,43 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
 
 ### Gristo DN: an edition for sequencing an Elektron Digitone
 
-A second app, **Gristo DN**, built from the same code: no sounds of its own, one screen
-sized for a tablet, and everything going out as MIDI to a Digitone (or any synth with a
-track per MIDI channel). It is a standalone app (`Gristo DN.exe` in the Windows
-download, `GristoDN-Android-apk` for Android). Presets move freely between it and
-Gristo.
+A second app, **Gristo DN**, built from the same code: everything in Gristo that
+sequences, none of its sounds, and everything going out as MIDI to a Digitone (or any
+synth with a track per MIDI channel). It is a standalone app (`Gristo DN.exe` in the
+Windows download, `GristoDN-Android-apk` for Android). Presets move freely between it
+and Gristo.
 
-* **One screen:** Play and tempo, the presets, Undo / Mutate / Dice and the eight scenes
-  along the top; the groove map with Chaos, Variation and Shuffle; the ten parts as
-  Digitone tracks (each with On / Follow for the arps, Mute, one knob: Fill, Notes or
-  Chance, and its track); the chord map; the drum pattern and the four lanes.
+* **The whole sequencer:** the map and Circles, each drum's fill, probability, ratchets,
+  length and clock, the Feel tab (timing, swing, humanize, velocity), the pads with
+  recording, step edits, locks, the three arps with Generate, the lanes, LFOs and
+  macros, scenes and takes. The sound pages (kit, synths, FX, Beads, Rings, mixer) are
+  gone, and their room goes to the notes: a larger arp view, *Which bars* each drum
+  plays in, and a larger chord page.
+* **Chords are a progression** to begin with (vi IV I V, in your key, to change): hold a
+  chord on the map to hear it on the Digitone, double-click it or drag it into the strip,
+  or start from a style. Wander and Keys are still under *Played by*. A factory preset
+  whose chords wander has its walk written out as a progression.
+* **Arps** start in Generate, as a tablet has no keys to hold.
+* **The Digitone page** (in the part strip): each part's track and note, what the lanes
+  move, and the note length. The knob by each part is how much it plays: Fill, Density,
+  or how many of a chord's notes sound.
 * **Tracks:** the six drums play tracks 1-6, the arps 7-9, the chords track 10, each
   drum on note 60 (C5 in Elektron's naming: the track plays its own sound at its own
   pitch). These are the Digitone's default track channels, so nothing needs changing
-  there. Change a track with its - / + .
+  there.
 * **Clock:** Play sends Start, the MIDI clock (24 pulses a beat, each on its sample) and
   Stop, so the Digitone's own sequencer, LFOs and delays follow. Clock can be switched
   off. In a host, starting mid-song sends the song position and Continue.
-* **Lanes move Digitone parameters:** pick one from the lane's menu (filter frequency
+* **Lanes move Digitone parameters:** pick one under the lane's routing (filter frequency
   and envelope, amp, level and pan, the delay / reverb / chorus sends, overdrive and
   bit reduction, LFO speed and depth, the first synth knobs; or the delay time and
   feedback, reverb decay, chorus depth and compressor mix on the FX channel), or set
   any CC and channel. The lane sends its curve step by step, only when the value
   changes. The numbers come from appendix C of the Digitone II manual (OS 1.12).
-* **Setup** picks the MIDI output and lists the Digitone settings, as its manual names
+* **The MIDI out button** at the top picks the output and lists the Digitone settings, as its manual names
   them: USB CONFIG to USB MIDI; PORT CONFIG input from USB with RECEIVE NOTES and
   RECEIVE CC/NRPN on; clock and transport receive on; FX CONTROL CH to 16 for the
-  effect lanes. A green dot shows a connected Digitone. The Digitone's own trigs play
+  effect lanes. It is green when a Digitone is connected. The Digitone's own trigs play
   along with the clock, so start from an empty pattern to hear Gristo alone.
 * **On an Android tablet:** the Digitone II's USB port is USB-B, so use a USB-C to USB-B
   cable (or a USB-C adapter on the included A-to-B cable). The tablet is the USB host
@@ -124,7 +134,7 @@ Gristo.
 
 * **Arps: Stepped by** a clock instead of the drums: 1/1 to 1/32, with dotted and
   triplet rates. Straight and dotted rates swing with Shuffle, triplets stay even;
-  downbeats play a little louder. *Drum hits* is as before. Also on each arp's row in
+  downbeats play a little louder. *Drum hits* is as before. Also in
   Gristo DN.
 * **Yield on the returns:** the reverb, the delay and Beads can duck out of the parts'
   way, band by band (Mixer, on their own strips): a big reverb that clears for the kick

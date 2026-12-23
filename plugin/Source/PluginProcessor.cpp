@@ -3,7 +3,6 @@
 #include <map>
 
 #include "PluginEditor.h"
-#include "DigitoneEditor.h"
 
 #include <tuple>
 
@@ -375,16 +374,31 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     soundWasOn_ = kitOn;
     // Audition: a chord clicked to try it sounds for a moment on the chords' synth.
     {
-        auto stopAudition = [this] {
+        // The Digitone edition has no synth of its own: the chord goes out on the chords' track.
+        const bool toMidi = isDigitoneEdition();
+        const bool audible = kitOn || toMidi;
+        auto stopAudition = [this, toMidi, &midi] {
             for (const int n : auditionNotes_)
-                sound_.noteOff(gristo::sound::kChordSynth, kAuditionId + n);
+                if (toMidi)
+                    midi.addEvent(juce::MidiMessage::noteOff(auditionChannel_, n), 0);
+                else
+                    sound_.noteOff(gristo::sound::kChordSynth, kAuditionId + n);
             auditionNotes_.clear();
         };
-        auto startChord = [this](int cell) {
+        auto startChord = [this, toMidi, &midi](int cell) {
             const auto chord = gristo::Chords::build(settings_.engine.chords, gristo::Chords::cellFromCode(cell));
+            if (toMidi)
+                auditionChannel_ = juce::jlimit(1, 16, settings_.channels[gristo::kChordVoice]);
             for (int k = 0; k < chord.count; ++k)
             {
                 const int n = chord.notes[static_cast<size_t>(k)];
+                if (toMidi)
+                {
+                    const int out = gristo::Arp::outputNote(n, settings_.shifts[gristo::kNumArps]);
+                    midi.addEvent(juce::MidiMessage::noteOn(auditionChannel_, out, static_cast<juce::uint8>(89)), 0);
+                    auditionNotes_.push_back(out);
+                    continue;
+                }
                 sound_.noteOn(gristo::sound::kChordSynth, kAuditionId + n,
                               static_cast<float>(n + 12 * settings_.octaves[gristo::sound::kChordSynth]), 0.7f);
                 auditionNotes_.push_back(n);
@@ -401,7 +415,7 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             stopAudition();
             sequenceLength_ = sequenceCount_.load();
             sequenceIndex_ = 0;
-            if (kitOn)
+            if (audible)
             {
                 startChord(sequenceCells_[0].load());
                 auditionLeft_ = beatsToSamples(sequenceBeats_[0].load());
@@ -421,16 +435,9 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             auditionHandled_ = single;
             sequenceIndex_ = -1;
             stopAudition();
-            if (kitOn)
+            if (audible)
             {
-                const auto chord = gristo::Chords::build(settings_.engine.chords, gristo::Chords::cellFromCode(auditionCell_.load()));
-                for (int k = 0; k < chord.count; ++k)
-                {
-                    const int n = chord.notes[static_cast<size_t>(k)];
-                    sound_.noteOn(gristo::sound::kChordSynth, kAuditionId + n,
-                                  static_cast<float>(n + 12 * settings_.octaves[gristo::sound::kChordSynth]), 0.7f);
-                    auditionNotes_.push_back(n);
-                }
+                startChord(auditionCell_.load());
                 auditionLeft_ = static_cast<int>(sampleRate_ * 12.0); // held: until released (12 s at most)
                 auditionPlayed_ = 0;
                 auditionReleased_ = false;
@@ -807,8 +814,6 @@ void GristoProcessor::handleMidiInput(const juce::MidiBuffer& midi)
 
 juce::AudioProcessorEditor* GristoProcessor::createEditor()
 {
-    if (isDigitoneEdition())
-        return new DigitoneEditor(*this);
     return new GristoEditor(*this);
 }
 

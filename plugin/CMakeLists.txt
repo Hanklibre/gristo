@@ -19,7 +19,7 @@ set(GRISTO_PLUGIN_SOURCES
     Source/Parameters.cpp
     Source/Presets.cpp
     Source/PluginEditor.cpp
-    Source/DigitoneEditor.cpp
+    Source/EditorDigitone.cpp
     Source/EditorArps.cpp
     Source/EditorChords.cpp
     Source/EditorVoice.cpp

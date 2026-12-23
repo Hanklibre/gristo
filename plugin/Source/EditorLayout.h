@@ -38,6 +38,7 @@ constexpr int kSlotX = 972;
 constexpr int kSlotRowY[] = { kTimelineY + 34, kTimelineY + 72, kTimelineY + 110, kTimelineY + 148 };
 const char* const kTriggerNames[] = { "BD", "SD", "H1", "H2", "P1", "P2" };
 
+constexpr int kLongPressMs = 600; // touch: a press that opens a menu
 const float kScales[] = { 0.7f, 0.8f, 0.9f, 1.0f, 1.1f, 1.25f };
 
 } // namespace

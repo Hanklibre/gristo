@@ -74,6 +74,7 @@ private:
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
+    juce::Time sceneHeldSince_; // the long press whose menu is open
     int morphing_ = -1; // the scene being morphed to by a sideways drag on its button
     void showHelpFor(juce::Component* component);
     void showMessage(const juce::String& title, const juce::String& text); // in the help line
@@ -101,6 +102,7 @@ private:
     void showSizeMenu();
 
     GristoProcessor& processor_;
+    const bool digitone_; // the Digitone edition: the same view, the sound pages replaced by the Digitone's
     juce::SharedResourcePointer<GristoLookAndFeel> lookAndFeel_;
     gristo::Engine previewEngine_;
 
@@ -381,6 +383,29 @@ private:
     juce::TextButton mutateButton_ { "Mutate" }; // on the Play page, with its amount
     std::vector<std::pair<Knob*, int>> soundTargets_; // Sounds-page knob -> modulation target
 
+    // The Digitone edition (EditorDigitone.cpp): each part's track in the strip, the MIDI
+    // output at the top, a page for the tracks and what the lanes move on the Digitone.
+    struct LaneSend
+    {
+        juce::TextButton target;
+        std::unique_ptr<NumberSelector> cc, channel;
+    };
+    std::array<LaneSend, gristo::kNumModLanes> laneSends_;
+    juce::TextButton laneSend_, setupButton_; // laneSend_: the shown lane's, by its routing
+    std::array<std::unique_ptr<NumberSelector>, gristo::kNumParts> trackChannel_;
+    std::array<std::unique_ptr<NoteSelector>, gristo::kNumVoices> trackNote_;
+    std::array<std::unique_ptr<NumberSelector>, gristo::kNumParts - gristo::kNumVoices> trackShift_;
+    std::array<Choice, gristo::kNumVoices> drumPlays_; // which bars each drum plays in
+    int midiStatusTicks_ = 0;
+    void setupDigitone();
+    void layoutDigitone();
+    void paintDigitonePage(juce::Graphics& g);
+    void showDigitone(); // after a page change: its own controls on, the sound's off
+    void updateDigitone();
+    void showLaneTargetMenu(int lane, juce::Component& at);
+    juce::String laneTargetText(int lane) const;
+    std::vector<juce::Component*> soundComponents();
+
     // Arp page: one set of controls, bound to the arp being shown
     Toggle arpOn_, arpLatch_;
     Toggle arpTriggers_[gristo::kNumVoices];
@@ -462,6 +487,9 @@ private:
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GristoView)
 };
+
+// The Digitone edition's Setup: the MIDI and audio devices, and what to set on the Digitone.
+std::unique_ptr<juce::Component> makeDigitoneSetup(GristoProcessor&, juce::AudioDeviceManager*, std::function<void()> onDone);
 
 // Hosts the view. Desktop: a fixed zoom chosen in the Size menu. Mobile: the view
 // fills the screen width and scrolls vertically. The on-screen keyboard is a strip

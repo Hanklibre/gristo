@@ -13,7 +13,7 @@ class GristoProcessor : public juce::AudioProcessor, private juce::AudioProcesso
 public:
     explicit GristoProcessor(gristo::params::Edition edition = gristo::params::Edition::Full);
     ~GristoProcessor() override;
-    // The full Gristo, or the Digitone edition: MIDI only, with its own one-screen editor.
+    // The full Gristo, or the Digitone edition: MIDI only, the same editor without the sounds.
     const gristo::params::Edition edition;
     bool isDigitoneEdition() const { return edition == gristo::params::Edition::Digitone; }
 
@@ -220,6 +220,7 @@ private:
     int auditionHandled_ = 0, auditionLeft_ = 0, auditionPlayed_ = 0;
     bool auditionReleased_ = false;
     std::vector<int> auditionNotes_;
+    int auditionChannel_ = 1; // where the Digitone edition sent them
     std::array<std::atomic<int>, gristo::kMaxProgression> sequenceCells_ {}, sequenceBeats_ {};
     std::atomic<int> sequenceCount_ { 0 }; // 0: a single chord (auditionChord)
     int sequenceIndex_ = -1, sequenceLength_ = 0;

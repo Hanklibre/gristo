@@ -228,6 +228,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     // The Digitone edition: each part on its own Digitone track (drums 1-6, arps 7-9, the
     // chords 10), every note at its played pitch (C4 is a track's own pitch), no built-in sound.
+    // The arps generate (a tablet has no keys to hold) and the chords play a progression.
     const bool digitone = edition == Edition::Digitone;
     const PatternParams pattern;
     const DynamicsParams dyn;
@@ -336,7 +337,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
         const juce::String name = "Arp " + juce::String(a + 1);
         auto id = [a](const juce::String& base) { return juce::ParameterID { laneId(base, a), kVersion }; };
         layout.add(std::make_unique<juce::AudioParameterBool>(id(arpOn), name + " On", false));
-        layout.add(std::make_unique<juce::AudioParameterChoice>(id(arpMode), name + " Mode", juce::StringArray { "Arp", "Generate" }, 0));
+        layout.add(std::make_unique<juce::AudioParameterChoice>(id(arpMode), name + " Mode", juce::StringArray { "Arp", "Generate" }, digitone ? 1 : 0));
         for (int v = 0; v < kNumVoices; ++v)
             layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { slotId(arpTrigger, a, v), kVersion },
                                                                   name + " Trigger " + voiceName(v), v == (a == 0 ? Kick : a == 1 ? HiHat1 : Snare)));
@@ -431,7 +432,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
             layout.add(std::make_unique<juce::AudioParameterChoice>(pid(chordMinor), "Chord Mode", juce::StringArray { "Major", "Minor" }, 1));
             layout.add(floatParam(chordHomeX, "Harmony X", { 0.0f, 1.0f }, 0.5f));
             layout.add(floatParam(chordHomeY, "Harmony Y", { 0.0f, 1.0f }, 0.0f));
-            layout.add(std::make_unique<juce::AudioParameterChoice>(pid(chordMode), "Chords Played By", juce::StringArray { "Wander", "Keys", "Progression" }, 0));
+            layout.add(std::make_unique<juce::AudioParameterChoice>(pid(chordMode), "Chords Played By", juce::StringArray { "Wander", "Keys", "Progression" }, digitone ? 2 : 0));
             layout.add(percentParam(chordWander, "Wander", 0.3f));
             layout.add(std::make_unique<juce::AudioParameterChoice>(pid(chordRate), "Chord Length", juce::StringArray { "1/2 bar", "1 bar", "2 bars" }, 1));
             layout.add(std::make_unique<juce::AudioParameterChoice>(pid(chordPhrase), "Harmony Phrase", juce::StringArray { "2 bars", "4 bars", "8 bars" }, 1));
@@ -580,9 +581,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
     layout.add(percentParam(chordStabChance, "Chord Stab Chance", 1.0f));
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { chordPush, kVersion }, "Chord Push",
         juce::StringArray { "Change on the 1", "Early 1/16", "Early 1/8", "Early 1/4", "Late 1/16", "Late 1/8", "Late 1/4" }, 0));
+    // The Digitone edition is for sequencing chords, not for letting them wander: it starts
+    // on a progression to change (vi IV I V: Am F C G in A minor).
+    static constexpr int startColumns[] = { 0, -1, 1, 3 };
     for (int slot = 0; slot < kLegacyProgressionSlots; ++slot)
         layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID { laneId(chordProgression, slot), kVersion },
-                                                             "Progression Chord " + juce::String(slot + 1), -1, cellCode((kHarmonyColumns - 1) / 2, kHarmonyRows - 1), -1));
+                                                             "Progression Chord " + juce::String(slot + 1), -1, cellCode((kHarmonyColumns - 1) / 2, kHarmonyRows - 1), digitone && slot < 4 ? cellCode(startColumns[slot], 0) : -1));
     for (int synth = 0; synth < sound::kNumSynths; ++synth)
     {
         const juce::String name = synth < kNumArps ? "Synth " + juce::String(synth + 1) + " " : juce::String("Chord Synth ");

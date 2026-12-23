@@ -33,6 +33,12 @@ void GristoView::updateArpOutput(const gristo::EngineParams& params, int arp)
         arpOutLabel_.setText("MIDI out: no notes yet (hold notes, or use Generate)", juce::dontSendNotification);
         return;
     }
+    if (digitone_) // a track per part: ranges can't collide
+    {
+        arpOutLabel_.setColour(juce::Label::textColourId, colours::dim);
+        arpOutLabel_.setText("Notes " + name(lo) + " - " + name(hi), juce::dontSendNotification);
+        return;
+    }
     const int shift = params.arps[static_cast<size_t>(arp)].shift;
     juce::String text = "MIDI out " + name(lo) + " - " + name(hi) + ".  In Live: chain key zone " + name(lo) + " - " + name(hi);
     if (shift != 0)
@@ -242,7 +248,7 @@ void GristoView::bindArp(int arp)
     bindToggle(arpFollow_, p::laneId(p::arpFollow, arp));
 
     // Widgets with a ParameterAttachment are rebuilt for the new arp.
-    arpChannel_ = std::make_unique<NumberSelector>(*st.getParameter(p::laneId(p::arpChannel, arp)), "MIDI ch ", 1, 16);
+    arpChannel_ = std::make_unique<NumberSelector>(*st.getParameter(p::laneId(p::arpChannel, arp)), digitone_ ? "Track " : "MIDI ch ", 1, 16);
     arpShift_ = std::make_unique<NumberSelector>(*st.getParameter(p::laneId(p::arpShift, arp)), "Shift ", -60, 60, " st", 12, true);
     arpRoot_ = std::make_unique<NoteSelector>(*st.getParameter(p::laneId(p::arpRoot, arp)));
     arpVelocity_ = std::make_unique<VelocityRange>(*st.getParameter(p::laneId(p::arpVelMin, arp)),

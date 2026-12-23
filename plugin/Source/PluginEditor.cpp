@@ -9,7 +9,7 @@
 // View
 
 GristoView::GristoView(GristoProcessor& proc)
-    : processor_(proc), mapPad_(proc.state, previewEngine_.map()), timelineView_(proc), harmonyPad_(proc.state), arpView_(proc), laneEditor_(proc), lfoView_(proc)
+    : processor_(proc), digitone_(proc.isDigitoneEdition()), mapPad_(proc.state, previewEngine_.map()), timelineView_(proc), harmonyPad_(proc.state), arpView_(proc), laneEditor_(proc), lfoView_(proc)
 {
     setLookAndFeel(&lookAndFeel_.get());
 
@@ -153,7 +153,7 @@ GristoView::GristoView(GristoProcessor& proc)
     setupKnob(dynamics_, p::dynamics, "Dynamics");
     setupToggle(lock_, p::humanizeLock, "Lock humanize");
     setupToggle(linear_, p::linear, "Linear");
-    setupToggle(kitOn_, p::kitOn, "Built-in");
+    setupToggle(kitOn_, digitone_ ? p::clockOut : p::kitOn, digitone_ ? "Clock" : "Built-in");
     setupToggle(freeRun_, p::freeRun, "Play");
     freeRun_.button.getProperties().set("kind", "play");
     for (int v = 0; v < gristo::kNumVoices; ++v)
@@ -270,7 +270,10 @@ GristoView::GristoView(GristoProcessor& proc)
     setHelp(dynamics_, "Dynamics", "How much softer the weaker notes of the pattern are played. 0 = all the same.");
     setHelp(lock_.button, "Lock", "Humanize repeats every 2 bars instead of varying bar to bar.");
     setHelp(linear_.button, "Linear", "One limb at a time: snare beats kick beats hats and percussion on the same step.");
-    setHelp(kitOn_.button, "Built-in sounds", "Gristo's own drums and synths. Turn off when only your own instruments should play (the MIDI still goes out).");
+    if (digitone_)
+        setHelp(kitOn_.button, "MIDI clock", "Play sends Start, the clock and Stop, so the Digitone's sequencer, LFOs and delays follow Gristo's tempo.");
+    else
+        setHelp(kitOn_.button, "Built-in sounds", "Gristo's own drums and synths. Turn off when only your own instruments should play (the MIDI still goes out).");
     setHelp(freeRun_.button, "Play", "Plays at Gristo's own Tempo while the DAW is stopped, or in the app.  (Space in the app)");
     setHelp(noteLength_, "Note Length", "Length of the MIDI notes, in beats.");
     setHelp(laneHandle_, "Assign lane", "Drag onto a knob (Fill, Probability, Chaos, Shuffle, Flam ms, Humanize), a Velocity range or the map to route this lane there. Or tap it, then tap the knob.");
@@ -318,6 +321,8 @@ GristoView::GristoView(GristoProcessor& proc)
     setupMixer();
     setupPads();
     setupVoicePage();
+    if (digitone_)
+        setupDigitone();
     partSelect_[0].setToggleState(true, juce::dontSendNotification);
     showPage(kPlayPage);
 
@@ -441,8 +446,18 @@ void GristoView::mouseDrag(const juce::MouseEvent& e)
         }
 }
 
-void GristoView::mouseUp(const juce::MouseEvent&)
+void GristoView::mouseUp(const juce::MouseEvent& e)
 {
+    // Touch has no right-click: a long press on a scene opens its menu. (The scenes report
+    // here twice, as themselves and through the view.)
+    if (morphing_ < 0 && !e.mods.isPopupMenu() && e.getLengthOfMousePress() > kLongPressMs && e.mouseDownTime != sceneHeldSince_)
+        for (int i = 0; i < GristoProcessor::kNumScenes; ++i)
+            if (e.originalComponent == &sceneButtons_[i])
+            {
+                sceneHeldSince_ = e.mouseDownTime;
+                showSceneMenu(i);
+                return;
+            }
     if (morphing_ >= 0)
     {
         processor_.endMorph();
@@ -1340,6 +1355,8 @@ void GristoView::timerCallback()
     }
     updateChordPage(params);
     updateCircles(params);
+    if (digitone_)
+        updateDigitone();
     if (isArpPage())
     {
         const auto& ap = params.arps[static_cast<size_t>(page_ - 1)];
@@ -1459,7 +1476,7 @@ void GristoView::setupPartStrip()
     {
         auto& b = partSelect_[part];
         const bool master = part >= gristo::kNumParts;
-        b.setButtonText(part == kMixerPart ? "Mixer" : part == kRingsPart ? "Rings" : master ? "FX / Beads" : gristo::partName(part));
+        b.setButtonText(part == kMixerPart ? "Mixer" : part == kRingsPart ? "Rings" : master ? (digitone_ ? "Digitone" : "FX / Beads") : gristo::partName(part));
         b.setClickingTogglesState(true);
         b.setRadioGroupId(4713);
         b.setColour(juce::TextButton::buttonOnColourId, master ? colours::accent : partColour(part));
@@ -1497,11 +1514,20 @@ void GristoView::setupPartStrip()
             on.button.setColour(juce::TextButton::buttonOnColourId, partColour(part));
             setHelp(on.button, juce::String(gristo::partName(part)) + " on", "Switches this part on or off, from any page.");
         }
-        const juce::String levelId = part < gristo::kNumVoices ? p::voiceId(p::drumLevel, part)
-                                                                : p::laneId(p::synthLevel, part - gristo::kNumVoices);
+        juce::String levelId = part < gristo::kNumVoices ? p::voiceId(p::drumLevel, part) : p::laneId(p::synthLevel, part - gristo::kNumVoices);
+        if (digitone_) // the levels are the Digitone's: how much each part plays, instead
+            levelId = part < gristo::kNumVoices ? p::voiceId(p::fill, part)
+                    : part < gristo::kChordVoice ? p::laneId(p::arpDensity, part - gristo::kNumVoices) : p::chordNoteChance;
         setupSmallKnob(partLevel_[part], levelId, {});
         partLevel_[part].label.setVisible(false);
-        setHelp(partLevel_[part], "Level", "Volume of this part's built-in sound.");
+        if (!digitone_)
+            setHelp(partLevel_[part], "Level", "Volume of this part's built-in sound.");
+        else if (part < gristo::kNumVoices)
+            setHelp(partLevel_[part], "Fill", "How many notes this drum plays.");
+        else if (part < gristo::kChordVoice)
+            setHelp(partLevel_[part], "Density", "How many of its steps this arp plays (Generate).");
+        else
+            setHelp(partLevel_[part], "Note chance", "How many of each chord's notes sound.");
     }
     setupToggle(separateOuts_, p::separateOuts, "Separate outputs");
     setHelp(separateOuts_.button, "Separate outputs",
@@ -1612,6 +1638,9 @@ void GristoView::setupPerformance()
         b.onClick = [this, i] {
             if (morphing_ >= 0) // the end of a morph drag, not a click
                 return;
+            const auto held = juce::Time::getCurrentTime() - juce::Desktop::getInstance().getMainMouseSource().getLastMouseDownTime();
+            if (sceneButtons_[i].isMouseOver() && held.inMilliseconds() > kLongPressMs)
+                return; // the menu opens instead (mouseUp)
             if (juce::ModifierKeys::currentModifiers.isShiftDown() || !processor_.sceneUsed(i))
                 processor_.storeScene(i);
             else
@@ -1621,7 +1650,7 @@ void GristoView::setupPerformance()
         addAndMakeVisible(b);
         setHelp(b, "Scene " + juce::String(i + 1),
                 "Empty: click to store everything as it is now. Stored: click to recall (on the next bar while playing), or drag sideways to morph towards it. "
-                "Right-click to store again or clear. MIDI: channel 16, C1 upwards. Keys 1-8 in the app.");
+                "Right-click (or hold) to store again or clear. MIDI: channel 16, C1 upwards. Keys 1-8 in the app.");
     }
     chainButton_.setClickingTogglesState(true);
     chainButton_.setColour(juce::TextButton::buttonOnColourId, colours::accent);
@@ -1872,6 +1901,8 @@ std::vector<juce::Component*> GristoView::drumsPageComponents()
 
 void GristoView::showVoiceTab(int tab)
 {
+    if (digitone_ && (tab == 2 || tab == kShapeTab)) // the drums' sounds
+        tab = 0;
     voiceTab_ = tab;
     const bool drums = page_ == 0;
     for (int t = 0; t < 5; ++t)
@@ -1911,6 +1942,8 @@ void GristoView::showVoiceTab(int tab)
             k->slider.setVisible(drums && tab == 1);
         for (juce::Component* c : std::initializer_list<juce::Component*> { velocityRanges_[v].get(), notes_[v].get(), channels_[v].get(), &sampleButtons_[v] })
             c->setVisible(drums && tab == 1);
+        if (digitone_)
+            sampleButtons_[v].setVisible(false);
     }
     repaint();
 }
@@ -1975,7 +2008,18 @@ void GristoView::fillTargetMenu(juce::ComboBox& box)
         order.add("Arp " + juce::String(a + 1));
     order.addArray({ "Chords", "Kit", "Delay and reverb", "Beads", "Rings", "Other" });
     std::vector<juce::PopupMenu> menus(static_cast<size_t>(order.size()));
+    static const juce::StringArray soundGroups { "Kit", "Delay and reverb", "Beads", "Rings" };
+    static const juce::StringArray soundBases { "dirt", "grit", "space", "alive", "lvl", "dYield" };
     auto add = [&](const juce::String& group, int target) {
+        if (digitone_) // no sounds of its own: nothing there to move
+        {
+            int synth = 0, which = 0;
+            const juce::String base = target >= mod::kNumTargets ? p::parameterTargetId(target).trimCharactersAtEnd("0123456789_").trimCharactersAtEnd("0123456789") : juce::String();
+            const bool drumSound = base.length() > 1 && base[0] == 'd' && juce::CharacterFunctions::isUpperCase(base[1]) && base != "dDiv";
+            if (soundGroups.contains(group) || soundBases.contains(base) || drumSound || base.startsWith("syn")
+                || (target < mod::kNumTargets && mod::decodeSynthTarget(target, synth, which)))
+                return;
+        }
         menus[static_cast<size_t>(juce::jmax(0, order.indexOf(group)))].addItem(target + 1, p::targetDisplayName(target));
     };
     auto partOfSynth = [](int synth) { return synth < gristo::kNumArps ? "Arp " + juce::String(synth + 1) : juce::String("Chords"); };
@@ -2140,8 +2184,9 @@ void GristoView::showPage(int page)
                                                                             &chordKey_.box, &chordMinor_.box, &chordMode_.box, &chordRate_.box,
                                                                             &chordPlay_.box, &chordVoicing_.box, &chordReset_.box })
             c->setVisible(true);
-    styleBox_.setVisible(page == kChartPage);
-    styleList_.setVisible(page == kChartPage);
+    const bool styles = page == kChartPage || (digitone_ && page == kChordsPage); // room for them where the sound was
+    styleBox_.setVisible(styles);
+    styleList_.setVisible(styles);
     for (int s = 0; s < gristo::sound::kNumSynths; ++s)
         for (auto* c : synthComponents(s))
             c->setVisible(isArpPage() ? s == page - 1 : page == kChordsPage && s == gristo::sound::kChordSynth);
@@ -2184,6 +2229,8 @@ void GristoView::showPage(int page)
     dragPart_.text = selectedPart_ < gristo::kNumVoices ? juce::String("Drums")
                    : selectedPart_ < gristo::kNumParts ? juce::String(gristo::partName(selectedPart_)) : juce::String("All parts");
     showVoiceTab(voiceTab_);
+    if (digitone_)
+        showDigitone();
     resized();
     repaint();
 }
@@ -2197,6 +2244,12 @@ void GristoView::paint(juce::Graphics& g)
     g.setColour(colours::text);
     g.setFont(juce::Font(juce::FontOptions(16.0f, juce::Font::bold)).withExtraKerningFactor(0.28f));
     g.drawText("GRISTO", 30, 0, 90, 44, juce::Justification::centredLeft);
+    if (digitone_)
+    {
+        g.setColour(colours::accent);
+        g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
+        g.drawText("DN", 92, 26, 22, 12, juce::Justification::centredRight);
+    }
     g.setColour(colours::dim);
     g.setFont(theme::titleFont());
     g.drawText("SCENES", 16, 44, 60, 28, juce::Justification::centredLeft);
@@ -2237,14 +2290,20 @@ void GristoView::paint(juce::Graphics& g)
         drawPanel(g, { px, py + kPadPanelH + 8, kPageW, kKnobPanelH }, {});
         g.setColour(colours::dim);
         g.setFont(juce::FontOptions(11.5f));
-        g.drawText("Kit", px + 414, py + 28, 106, 14, juce::Justification::centredLeft);
+        if (!digitone_)
+            g.drawText("Kit", px + 414, py + 28, 106, 14, juce::Justification::centredLeft);
         g.drawText("Key", px + 962, py + 62, 100, 14, juce::Justification::centredLeft);
-        g.drawText("Played by", px + 962, py + 286, 100, 14, juce::Justification::centredLeft);
+        g.drawText("Played by", px + 962, chordMode_.box.getY() - 16, 100, 14, juce::Justification::centredLeft);
+        if (digitone_ && chordRate_.box.isVisible())
+            g.drawText(chordMode_.box.getSelectedItemIndex() == 0 ? "Each chord" : "New chords", px + 962, chordRate_.box.getY() - 16, 100, 14,
+                       juce::Justification::centredLeft);
+        if (digitone_)
+            g.drawText("Played as", px + 962, chordPlay_.box.getY() - 16, 100, 14, juce::Justification::centredLeft);
         // What each big knob sweeps through, at the knob's own ends (either side of its value).
         static const char* const ends[5][2] = { { "sparse", "full" }, { "tight", "drunk" }, { "steady", "restless" }, { "clean", "wrecked" }, { "dry", "far away" } };
         const Knob* big[] = { &busy_, &loose_, &wild_, &dirt_, &space_ };
         g.setFont(juce::FontOptions(10.5f));
-        for (int i = 0; i < 5; ++i)
+        for (int i = 0; i < (digitone_ ? 3 : 5); ++i)
         {
             const auto knob = big[i]->slider.getBounds();
             const int y = knob.getBottom() - 16;
@@ -2259,7 +2318,7 @@ void GristoView::paint(juce::Graphics& g)
     {
         drawPanel(g, { px, py, 300, kPageH }, circlesShown_ ? "Pattern" : "Map");
         drawPanel(g, { px + 308, py, 504, 392 }, "Voices");
-        drawPanel(g, { px + 820, py, 252, 392 }, "Kit");
+        drawPanel(g, { px + 820, py, 252, 392 }, digitone_ ? "Which bars" : "Kit");
         drawPanel(g, { px + 308, py + 400, 764, 100 }, {});
         g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
         for (int v = 0; v < gristo::kNumVoices; ++v)
@@ -2278,7 +2337,7 @@ void GristoView::paint(juce::Graphics& g)
         g.setFont(juce::FontOptions(11.5f));
         static const char* const patternRows[] = { "Fill", "Random", "Probability", "Random", "Ratchet", "Length / clock" };
         static const char* const playRows[] = { "Humanize", "Dynamics", "Swing", "Velocity", "Note", "Channel", "Sample" };
-        const int count = voiceTab_ == 0 ? 6 : voiceTab_ == 1 ? 7 : 0;
+        const int count = voiceTab_ == 0 ? 6 : voiceTab_ == 1 ? (digitone_ ? 6 : 7) : 0;
         if (voiceTab_ == 2 || voiceTab_ == kShapeTab)
         {
             const int voice = selectedPart_ < gristo::kNumVoices ? selectedPart_ : 0;
@@ -2289,6 +2348,20 @@ void GristoView::paint(juce::Graphics& g)
         }
         if (voiceTab_ == 3)
             paintPads(g);
+        if (digitone_)
+        {
+            g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
+            for (int v = 0; v < gristo::kNumVoices; ++v)
+            {
+                g.setColour(voiceColours[v]);
+                g.drawText(gristo::voiceName(v), px + 834, drumPlays_[static_cast<size_t>(v)].box.getY(), 60, 28, juce::Justification::centredLeft);
+            }
+            g.setColour(colours::dim);
+            g.setFont(juce::FontOptions(11.5f));
+            g.drawFittedText("A drum can sit out bars: a crash on the first of four, a fill on the fourth, two snares that take turns.",
+                             { px + 834, py + 310, 226, 60 }, juce::Justification::topLeft, 4);
+            g.setFont(juce::FontOptions(11.5f));
+        }
         for (int r = 0; r < count; ++r)
         {
             const int y = voiceTab_ == 0 ? kVoiceRowY[r] : kPlayRowY[r];
@@ -2301,6 +2374,8 @@ void GristoView::paint(juce::Graphics& g)
             }
         }
     }
+    else if (page_ == kMasterPage && digitone_)
+        paintDigitonePage(g);
     else if (page_ == kMasterPage)
     {
         drawPanel(g, { px, py, 330, 200 }, "Reverb");
@@ -2333,7 +2408,7 @@ void GristoView::paint(juce::Graphics& g)
         g.setColour(colours::dim);
         g.setFont(juce::FontOptions(11.5f));
         g.drawFittedText("Hold a chord to hear it; double-click it, drag it onto a slot or press Add to keep it.  "
-                         "Drag a slot's right edge to change its length (in quarter notes); right-click a slot for its length, Duplicate, Remove.",
+                         "Drag a slot's right edge to change its length (in quarter notes); right-click (or hold) a slot for its length, Duplicate, Remove.",
                          px + 20, py + kPageH - 44, 790, 30, juce::Justification::centredLeft, 2);
     }
     else if (page_ == kMixerPage)
@@ -2384,10 +2459,12 @@ void GristoView::paint(juce::Graphics& g)
     else
     {
         const int part = page_ == kChordsPage ? gristo::kNumParts - 1 : gristo::kNumVoices + page_ - 1;
-        drawPanel(g, { px, py, kPageW, 292 }, gristo::partName(part));
-        drawPanel(g, { px, py + 300, kPageW, 200 }, "Sound");
+        const bool tall = digitone_ && page_ == kChordsPage; // the map and the progression take the sound's place
+        drawPanel(g, { px, py, kPageW, tall ? kPageH : 292 }, gristo::partName(part));
+        if (!tall)
+            drawPanel(g, { px, py + 300, kPageW, 200 }, digitone_ ? "Notes" : "Sound");
         g.setColour(partColour(part));
-        g.fillRoundedRectangle(juce::Rectangle<float>(static_cast<float>(px) + 6.0f, static_cast<float>(py) + 40.0f, 3.0f, 240.0f), 1.5f);
+        g.fillRoundedRectangle(juce::Rectangle<float>(static_cast<float>(px) + 6.0f, static_cast<float>(py) + 40.0f, 3.0f, tall ? 446.0f : 240.0f), 1.5f);
         g.setColour(colours::dim);
         g.setFont(juce::FontOptions(12.0f));
         // A field's name over it, when it shows.
@@ -2408,6 +2485,8 @@ void GristoView::paint(juce::Graphics& g)
             g.setFont(theme::titleFont());
             g.drawText("RHYTHM", px + 690, py + 82, 120, 14, juce::Justification::centredLeft);
             g.drawText("VOICING", px + 690, py + 166, 120, 14, juce::Justification::centredLeft);
+            if (tall)
+                g.drawText("PROGRESSIONS TO START FROM", px + 690, py + 304, 240, 14, juce::Justification::centredLeft);
         }
         else
         {
@@ -2560,6 +2639,9 @@ void GristoView::resized()
         const int order[] = { 0, 1, 2, kShapeTab, 3 };
         for (int i = 0; i < 5; ++i)
             voiceTabs_[order[i]].setBounds(px + 308 + 76 + i * 84, py + 4, 80, 24);
+        if (digitone_) // three of them: Pattern, Feel, Pads
+            for (int i = 0; i < 3; ++i)
+                voiceTabs_[i == 2 ? 3 : i].setBounds(px + 308 + 76 + i * 140, py + 4, 136, 24);
     }
     layoutPads();
     for (int i = 0; i < 10; ++i)
@@ -2759,30 +2841,35 @@ void GristoView::resized()
 
     // Arp page: what steps it, which notes, how they play; the MIDI out along the bottom.
     {
+        // The Digitone edition has the notes in the sound's place below, so these rows take
+        // the whole width.
+        auto sx = [this](int x) { return digitone_ ? 22 + (x - 22) * 7 / 5 : x; };
         auto field = [&](Choice& c, int x, int y, int w) {
-            c.label.setBounds(px + x - 4, py + y - 16, w + 4, 14);
-            c.box.setBounds(px + x, py + y, w, 26);
+            const int fx = sx(x), fw = sx(x + w) - fx;
+            c.label.setBounds(px + fx - 4, py + y - 16, fw + 4, 14);
+            c.box.setBounds(px + fx, py + y, fw, 26);
         };
+        auto wide = [&](juce::Component& c, int x, int y, int w, int h) { c.setBounds(px + sx(x), py + y, sx(x + w) - sx(x), h); };
         const int r1 = 48, r2 = 100;
-        arpOn_.button.setBounds(px + 22, py + r1, 60, 26);
+        wide(arpOn_.button, 22, r1, 60, 26);
         field(arpClock_, 92, r1, 112);
         for (int v = 0; v < gristo::kNumVoices; ++v)
-            arpTriggers_[v].button.setBounds(px + 210 + v * 35, py + r1, 33, 26);
+            wide(arpTriggers_[v].button, 210 + v * 35, r1, 33, 26);
         field(arpDivide_, 430, r1, 122);
         field(arpTrigMute_, 560, r1, 118);
         field(arpReset_, 686, r1, 74);
         field(arpMode_, 24, r2, 104);
-        arpFollow_.button.setBounds(px + 136, py + r2, 108, 26);
-        arpLatch_.button.setBounds(px + 250, py + r2, 60, 26);
+        wide(arpFollow_.button, 136, r2, 108, 26);
+        wide(arpLatch_.button, 250, r2, 60, 26);
         field(arpOrder_, 326, r2, 96);
-        arpRootLabel_.setBounds(px + 434, py + r2 - 16, 96, 14);
+        wide(arpRootLabel_, 434, r2 - 16, 96, 14);
         if (arpRoot_ != nullptr)
-            arpRoot_->setBounds(px + 438, py + r2, 90, 26);
+            wide(*arpRoot_, 438, r2, 90, 26);
         field(arpScale_, 536, r2, 142);
-        arpNew_.setBounds(px + 686, py + r2, 74, 26);
+        wide(arpNew_, 686, r2, 74, 26);
         Knob* knobs[] = { &arpOctaves_, &arpGate_, &arpProb_, &arpProbRandom_, &arpLength_, &arpDensity_, &arpAccent_, &arpSlide_, &arpMutate_ };
         for (int i = 0; i < 9; ++i)
-            placeKnob(*knobs[i], { px + 20 + i * 82 + (i >= 4 ? 8 : 0), py + 140, 78, 104 });
+            placeKnob(*knobs[i], { px + sx(20 + i * 82 + (i >= 4 ? 8 : 0)) + (digitone_ ? 12 : 0), py + 140, 78, 104 });
         const int out = py + 256;
         if (arpChannel_ != nullptr)
             arpChannel_->setBounds(px + 84, out, 92, 22);
@@ -2790,6 +2877,8 @@ void GristoView::resized()
             arpShift_->setBounds(px + 182, out, 100, 22);
         arpOutLabel_.setBounds(px + 288, out, 474, 22);
         arpView_.setBounds(px + 776, py + r1, 284, 196);
+        if (digitone_)
+            arpView_.setBounds(px + 12, py + 326, kPageW - 24, 164);
         if (arpVelocity_ != nullptr)
             arpVelocity_->setBounds(px + 832, out, 228, 22);
     }
@@ -2841,7 +2930,11 @@ void GristoView::resized()
         if (chordShift_ != nullptr)
             chordShift_->setBounds(rx + 278, py + 264, 92, 20);
     }
-    if (page_ == kPlayPage)
+    if (page_ == kChordsPage) // where the chord length sits depends on the mode: before the captions are painted
+        updateChordPageLayout(p::readEngineParams(processor_.state, processor_.modPoints).chords);
+    if (digitone_)
+        layoutDigitone();
+    if (page_ == kPlayPage && !digitone_)
     {
         // Rhythm: the map with the choices that shape it most.
         mapPad_.setBounds(px + 12, py + 26, 392, kPadPanelH - 56);
@@ -3070,10 +3163,11 @@ private:
 void GristoEditor::showSettings()
 {
     auto* holder = juce::StandalonePluginHolder::getInstance();
-    if (holder == nullptr)
+    const bool digitone = processor_.isDigitoneEdition();
+    if (holder == nullptr && !digitone)
         return;
     juce::Component::SafePointer<GristoEditor> safe(this);
-    settings_ = std::make_unique<SettingsOverlay>(holder->deviceManager, [safe] {
+    auto done = [safe] {
         if (safe == nullptr)
             return;
         if (auto* h = juce::StandalonePluginHolder::getInstance())
@@ -3082,7 +3176,11 @@ void GristoEditor::showSettings()
             if (safe != nullptr)
                 safe->settings_.reset();
         });
-    });
+    };
+    if (digitone)
+        settings_ = makeDigitoneSetup(processor_, holder != nullptr ? &holder->deviceManager : nullptr, done);
+    else
+        settings_ = std::make_unique<SettingsOverlay>(holder->deviceManager, done);
     addAndMakeVisible(*settings_);
     settings_->setBounds(getLocalBounds());
 }

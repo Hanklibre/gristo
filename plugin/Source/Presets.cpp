@@ -172,7 +172,16 @@ void PresetManager::apply(const juce::ValueTree& preset)
             if (isRoutingParameter(id))
                 continue;
             const auto it = values.find(id);
-            const float normalized = it != values.end() ? ranged->convertTo0to1(it->second) : ranged->getDefaultValue();
+            float normalized = it != values.end() ? ranged->convertTo0to1(it->second) : ranged->getDefaultValue();
+            // The Digitone edition starts with a progression and generating arps; a preset
+            // that doesn't mention them means Gristo's own starting point.
+            if (it == values.end() && !values.empty() && processor_.isDigitoneEdition())
+            {
+                if (id == p::chordMode || id.startsWith(p::arpMode))
+                    normalized = 0.0f;
+                else if (id.startsWith(p::chordProgression))
+                    normalized = ranged->convertTo0to1(-1.0f);
+            }
             ranged->beginChangeGesture();
             ranged->setValueNotifyingHost(normalized);
             ranged->endChangeGesture();
@@ -214,6 +223,22 @@ void PresetManager::loadFactory(int index)
         if (id == p::freeTempo)
             if (auto* param = processor_.state.getParameter(id))
                 param->setValueNotifyingHost(param->convertTo0to1(value));
+    // For sequencing, a walk is written out: the preset's own chords, as a progression to edit.
+    if (processor_.isDigitoneEdition())
+    {
+        auto set = [this](const juce::String& id, float value) {
+            if (auto* param = processor_.state.getParameter(id))
+                param->setValueNotifyingHost(param->convertTo0to1(value));
+        };
+        const auto chords = p::readEngineParams(processor_.state, processor_.modPoints).chords;
+        if (chords.enabled && chords.mode == gristo::HarmonyMode::Wander)
+        {
+            const auto walk = gristo::Chords::walkOf(chords, 0);
+            for (int k = 0; k < gristo::kMaxProgression; ++k)
+                set(p::laneId(p::chordProgression, k), static_cast<float>(walk[static_cast<size_t>(k)]));
+            set(p::chordMode, static_cast<float>(gristo::HarmonyMode::Progression));
+        }
+    }
     setIdentity(list[static_cast<size_t>(index)].name, {}, index);
     markClean();
 }

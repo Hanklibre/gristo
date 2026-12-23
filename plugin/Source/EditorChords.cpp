@@ -28,7 +28,7 @@ void GristoView::setupChordPage()
                 "Stabs: the chord plays on hits of this drum. Held with Comp up: the chords answer this drum's hits.");
     }
     auto& st = processor_.state;
-    chordChannel_ = std::make_unique<NumberSelector>(*st.getParameter(p::chordChannel), "MIDI ch ", 1, 16);
+    chordChannel_ = std::make_unique<NumberSelector>(*st.getParameter(p::chordChannel), digitone_ ? "Track " : "MIDI ch ", 1, 16);
     chordShift_ = std::make_unique<NumberSelector>(*st.getParameter(p::chordShift), "Shift ", -60, 60, " st", 12, true);
     chordVelocity_ = std::make_unique<VelocityRange>(*st.getParameter(p::chordVelMin), *st.getParameter(p::chordVelMax), colours::random);
     for (juce::Component* c : std::initializer_list<juce::Component*> { chordChannel_.get(), chordShift_.get(), chordVelocity_.get(), &chordOutLabel_,
@@ -229,7 +229,7 @@ void GristoView::setupChordPage()
     for (juce::Component* c : std::initializer_list<juce::Component*> { &progression_, &useWalk_, &clearProgression_ })
         addAndMakeVisible(c);
     setHelp(progression_, "Progression", "Played by Progression: up to 16 chords, in order, each as long as its slot. Drag a slot's right edge to make it longer "
-                                         "or shorter in quarter notes; right-click it for its length, Duplicate or Remove. Hold chords on the map to hear them; "
+                                         "or shorter in quarter notes; right-click (or hold) it for its length, Duplicate or Remove. Hold chords on the map to hear them; "
                                          "double-click one, drag it here, or press Add to keep it (new chords last the chord length). Click a slot to select it: "
                                          "Add replaces it. In Wander, it shows the walk you hear.");
     setHelp(useWalk_, "Use walk", "Turns the walk Wander is playing (the caught one, if you caught it) into a progression you can edit chord by chord.");
@@ -454,9 +454,9 @@ void GristoView::updateChordPage(const gristo::EngineParams& params)
         }
         progression_.update(c, editable ? c.progression : gristo::Chords::walkOf(c, walkStep), beats, editable, slot, fraction, hold);
         // The style browser, and where its style goes next from the chord last heard or placed.
-        if (page_ == kChartPage)
+        if (styleList_.isVisible())
             refreshStyleList(c);
-        if (editable && (page_ == kChartPage || page_ == kChordsPage))
+        if (editable && (page_ == kChartPage || page_ == kChordsPage || (digitone_ && page_ == kPlayPage)))
         {
             int from = candidate_;
             if (from < 0 && gristo::Chords::progressionLength(c) > 0)
@@ -503,7 +503,9 @@ void GristoView::updateChordPage(const gristo::EngineParams& params)
         }
     auto name = [](int note) { return juce::MidiMessage::getMidiNoteName(note, true, true, 3); };
     juce::String text = "MIDI out " + name(lo) + " - " + name(hi) + "\nLive: key zone " + name(lo) + " - " + name(hi);
-    if (c.shift != 0)
+    if (digitone_)
+        text = "Notes " + name(lo) + " - " + name(hi);
+    else if (c.shift != 0)
         text << ", Pitch " << (c.shift > 0 ? "-" : "+") << std::abs(c.shift);
     chordOutLabel_.setText(text, juce::dontSendNotification);
 }

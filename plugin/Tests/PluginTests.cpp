@@ -1925,3 +1925,80 @@ TEST("plugin: amounts read and are typed in percent, with the same values and de
     }
     CHECK(std::abs(getParam(*proc, p::dynamics) - 0.6f) < 0.001f && std::abs(getParam(*proc, p::kitGain) - 0.7f) < 0.001f);
 }
+
+TEST("plugin: the Digitone edition starts on a progression, and trying a chord sends it to the chords' track")
+{
+    GristoProcessor dn(p::Edition::Digitone);
+    CHECK(juce::roundToInt(getParam(dn, p::chordMode)) == static_cast<int>(gristo::HarmonyMode::Progression));
+    CHECK(gristo::Chords::progressionLength(p::readEngineParams(dn.state, dn.modPoints).chords) == 4);
+    CHECK(getParam(dn, p::laneId(p::arpMode, 0)) > 0.5f); // Generate
+    GristoProcessor full;
+    CHECK(gristo::Chords::progressionLength(p::readEngineParams(full.state, full.modPoints).chords) == 0);
+
+    dn.prepareToPlay(48000.0, 256);
+    juce::AudioBuffer<float> buffer(2, 256);
+    std::vector<int> held;
+    int ons = 0, wrongChannel = 0, sounded = 0;
+    auto run = [&](int blocks) {
+        for (int b = 0; b < blocks; ++b)
+        {
+            juce::MidiBuffer midi;
+            dn.processBlock(buffer, midi);
+            sounded += buffer.getMagnitude(0, 256) > 1.0e-4f ? 1 : 0;
+            for (const auto meta : midi)
+            {
+                const auto m = meta.getMessage();
+                if (!m.isNoteOnOrOff())
+                    continue;
+                wrongChannel += m.getChannel() == 10 ? 0 : 1;
+                if (m.isNoteOn())
+                {
+                    ++ons;
+                    held.push_back(m.getNoteNumber());
+                }
+                else
+                    held.erase(std::remove(held.begin(), held.end(), m.getNoteNumber()), held.end());
+            }
+        }
+    };
+    dn.auditionChord(gristo::cellCode(0, 0));
+    run(4);
+    CHECK_MSG(ons >= 3 && !held.empty(), ons << " notes");
+    dn.auditionRelease();
+    run(400);
+    CHECK(held.empty());
+    // A progression tried while stopped: both chords, one after the other, all let go.
+    ons = 0;
+    dn.auditionSequence({ { gristo::cellCode(0, 0), 1 }, { gristo::cellCode(1, 0), 1 } });
+    run(500);
+    CHECK_MSG(ons >= 6, ons << " notes");
+    CHECK(held.empty());
+    CHECK(wrongChannel == 0);
+    CHECK(sounded == 0);
+}
+
+TEST("plugin: Gristo's factory presets keep their chords in the Digitone edition, written out as a progression")
+{
+    GristoProcessor dn(p::Edition::Digitone), full;
+    int withChords = 0;
+    for (int i = 0; i < static_cast<int>(PresetManager::factoryPresets().size()); ++i)
+    {
+        dn.presets.loadFactory(i);
+        full.presets.loadFactory(i);
+        const auto a = p::readEngineParams(dn.state, dn.modPoints), b = p::readEngineParams(full.state, full.modPoints);
+        for (size_t arp = 0; arp < a.arps.size(); ++arp)
+            CHECK(a.arps[arp].mode == b.arps[arp].mode);
+        if (!b.chords.enabled || b.chords.mode != gristo::HarmonyMode::Wander)
+            continue;
+        ++withChords;
+        CHECK(a.chords.mode == gristo::HarmonyMode::Progression);
+        // The first phrase is the same, chord by chord.
+        for (int step = 0; step < gristo::Chords::phraseSteps(b.chords); ++step)
+        {
+            const auto x = gristo::Chords::positionAt(a.chords, step).cell, y = gristo::Chords::positionAt(b.chords, step).cell;
+            CHECK_MSG(x.column == y.column && x.row == y.row, "preset " << i << " step " << step);
+        }
+        CHECK(!dn.presets.isDirty());
+    }
+    CHECK(withChords > 0);
+}
