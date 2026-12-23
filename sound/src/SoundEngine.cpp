@@ -559,6 +559,9 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
         out[1][i] += dsp::outputClip(r) * 0.8f;
     };
     const bool kitStem = stems != nullptr && stems->kit[0] != nullptr && stems->kit[1] != nullptr;
+    bool drumStem[kNumDrumVoices] {};
+    for (int v = 0; v < kNumDrumVoices; ++v)
+        drumStem[v] = stems != nullptr && stems->drum[v][0] != nullptr && stems->drum[v][1] != nullptr;
     const bool fxStem = stems != nullptr && stems->fx[0] != nullptr && stems->fx[1] != nullptr;
     const bool beadsStem = stems != nullptr && stems->beads[0] != nullptr && stems->beads[1] != nullptr;
     const bool ringsStem = stems != nullptr && stems->rings[0] != nullptr && stems->rings[1] != nullptr;
@@ -583,6 +586,7 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
         // Drums: each one in stereo (its voice and its sample), through its own Space
         // channel, then onto the kit bus.
         float kl = 0.0f, kr = 0.0f;
+        float apartL = 0.0f, apartR = 0.0f; // drums that only play on their own outputs
         float dry[kNumDrumVoices] {};
         float drumL[kNumDrumVoices] {}, drumR[kNumDrumVoices] {};
         bool sounding[kNumDrumVoices] {};
@@ -646,6 +650,16 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
             if (sounding[v])
             {
                 m.space.process(kSpaceDrum0 + v, drumL[v], drumR[v], busGain);
+                if (drumStem[v])
+                {
+                    toStem(stems->drum[v], i, drumL[v] * patch.gain, drumR[v] * patch.gain);
+                    if (!kitStem) // it has left the kit, but still feeds the effects
+                    {
+                        apartL += drumL[v] * patch.gain;
+                        apartR += drumR[v] * patch.gain;
+                        continue;
+                    }
+                }
                 kl += drumL[v];
                 kr += drumR[v];
             }
@@ -682,8 +696,9 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
         auto glide = [&m](float& value, float target) { value += (target - value) * m.sendCoef; };
         glide(m.revSend[0], m.kit.reverbSend);
         glide(m.dlySend[0], m.kit.delaySend);
-        float revIn = (kl + kr) * 0.5f * m.revSend[0];
-        float dlyIn = (kl + kr) * 0.5f * m.dlySend[0];
+        const float drumsMono = (kl + kr + apartL + apartR) * 0.5f;
+        float revIn = drumsMono * m.revSend[0];
+        float dlyIn = drumsMono * m.dlySend[0];
         float l = kl, r = kr;
         if (kitStem)
         {
@@ -766,7 +781,7 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
         glide(m.ringsOpen, mix.ringsMute ? 0.0f : 1.0f);
         if (m.ringsParams.on || m.ringsLevel > 1e-4f)
         {
-            const float drive = m.ringsParams.exciter != 0 ? (kl + kr) * 0.5f : 0.0f;
+            const float drive = m.ringsParams.exciter != 0 ? drumsMono : 0.0f;
             if (!m.rings.idle() || std::abs(drive) > 1e-6f)
             {
                 float gl = 0.0f, gr = 0.0f;

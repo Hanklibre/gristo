@@ -288,7 +288,11 @@ struct SampleData
 // centred, soft-clipped) and left out of the main mix; null pointers stay in the mix.
 struct Stems
 {
-    float* kit[2] {};
+    float* kit[2] {}; // the whole kit
+    // Each drum alone and clean: without the kit's tone filter, drive and dirt, to be processed
+    // in the DAW. With a kit output too, that one still carries the whole kit; without
+    // one, these drums leave the main mix.
+    float* drum[kNumDrumVoices][2] {};
     float* synth[kNumSynths][2] {};
     float* fx[2] {}; // the reverb return (and the delay's, unless it has its own)
     float* delay[2] {}; // the delay return

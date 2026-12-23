@@ -516,6 +516,63 @@ TEST("sound: stems take their part out of the mix")
     CHECK(peak(kit) > 0.1f && peak(synth) > 0.1f);
 }
 
+TEST("sound: a drum's own output is clean, and leaves the mix when the kit has none")
+{
+    const int n = 9600;
+    struct Out
+    {
+        std::vector<float> l, r;
+        float peak() const
+        {
+            float m = 0.0f;
+            for (float v : l)
+                m = std::max(m, std::abs(v));
+            return m;
+        }
+    };
+    auto render = [n](std::vector<int> hits, float dirt, bool kitOut, std::vector<int> outputs, Out& mix, Out& kit, Out (&drums)[kNumDrumVoices]) {
+        SoundEngine e;
+        dryEngine(e);
+        KitParams k;
+        k.reverbSend = 0.0f;
+        k.drive = dirt;
+        e.setKit(k);
+        CharacterParams c;
+        c.grit = Grit::Crunch;
+        c.dirt = dirt;
+        e.setCharacter(c);
+        Stems stems;
+        auto connect = [n](Out& out, float** pair, bool on) {
+            out.l.assign(static_cast<size_t>(n), 0.0f);
+            out.r = out.l;
+            pair[0] = on ? out.l.data() : nullptr;
+            pair[1] = on ? out.r.data() : nullptr;
+        };
+        float* unused[2];
+        connect(mix, unused, false);
+        connect(kit, stems.kit, kitOut);
+        for (int v = 0; v < kNumDrumVoices; ++v)
+            connect(drums[v], stems.drum[v], std::find(outputs.begin(), outputs.end(), v) != outputs.end());
+        for (int v : hits)
+            e.triggerDrum(v, 1.0f);
+        e.render(mix.l.data(), mix.r.data(), n, 1.0f, &stems);
+    };
+    Out mix, kit, drums[kNumDrumVoices];
+    render({ 1 }, 0.0f, true, { 0, 1 }, mix, kit, drums);
+    const auto cleanSnare = drums[1].l, cleanKit = kit.l;
+    CHECK(drums[0].peak() == 0.0f && drums[1].peak() > 0.05f && mix.peak() < 1.0e-4f);
+    render({ 1 }, 0.8f, true, { 0, 1 }, mix, kit, drums);
+    CHECK(kit.l != cleanKit);         // the kit's own output takes the drive and dirt,
+    CHECK(drums[1].l == cleanSnare); // the drum's doesn't
+    CHECK(mix.peak() < 1.0e-4f);
+
+    // No kit output: the kick goes to its own, the snare stays in the mix.
+    render({ 0 }, 0.0f, false, { 0 }, mix, kit, drums);
+    CHECK(drums[0].peak() > 0.05f && mix.peak() < 1.0e-4f);
+    render({ 1 }, 0.0f, false, { 0 }, mix, kit, drums);
+    CHECK(drums[0].peak() == 0.0f && mix.peak() > 0.05f);
+}
+
 TEST("sound: Duck makes the kick push a synth down, and it comes back")
 {
     auto levels = [](float duck) {

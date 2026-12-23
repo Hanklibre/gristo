@@ -785,7 +785,7 @@ TEST("plugin: Beads and Rings can have their own outputs")
 {
     auto proc = std::make_unique<GristoProcessor>();
     auto layout = proc->getBusesLayout();
-    CHECK(layout.outputBuses.size() == 10);
+    CHECK(layout.outputBuses.size() == 16);
     for (int bus = 1; bus < layout.outputBuses.size(); ++bus)
         layout.outputBuses.getReference(bus) = juce::AudioChannelSet::stereo();
     CHECK(proc->setBusesLayout(layout));
@@ -813,6 +813,39 @@ TEST("plugin: Beads and Rings can have their own outputs")
     }
     CHECK(beadsPeak > 1e-3f && beadsPeak <= 1.0f);
     CHECK(ringsPeak > 1e-3f && ringsPeak <= 1.0f);
+}
+
+TEST("plugin: each drum can have its own output, in blocks of any length")
+{
+    auto proc = std::make_unique<GristoProcessor>();
+    auto layout = proc->getBusesLayout();
+    for (int bus = 1; bus < layout.outputBuses.size(); ++bus)
+        layout.outputBuses.getReference(bus) = juce::AudioChannelSet::stereo();
+    CHECK(proc->setBusesLayout(layout));
+    proc->prepareToPlay(48000.0, 256);
+    setParam(*proc, p::freeRun, 1.0f);
+    setParam(*proc, p::separateOuts, 1.0f);
+    for (int v = 0; v < gristo::kNumVoices; ++v)
+        setParam(*proc, p::voiceId(p::fill, v), 0.9f);
+    setParam(*proc, p::voiceId(p::partMute, gristo::Snare), 1.0f);
+    proc->pump(2);
+    juce::AudioBuffer<float> buffer(proc->getTotalNumOutputChannels(), 256);
+    float kit = 0.0f, drum[gristo::kNumVoices] {};
+    for (int b = 0; b < 1200; ++b)
+    {
+        buffer.clear();
+        juce::MidiBuffer midi;
+        proc->processBlock(buffer, midi);
+        kit = std::max(kit, proc->getBusBuffer(buffer, false, 1).getMagnitude(0, 0, 256));
+        for (int v = 0; v < gristo::kNumVoices; ++v)
+        {
+            CHECK(proc->getBus(false, 10 + v)->getName() == juce::String(gristo::voiceName(v)));
+            drum[v] = std::max(drum[v], proc->getBusBuffer(buffer, false, 10 + v).getMagnitude(0, 0, 256));
+        }
+    }
+    CHECK(kit > 0.05f);
+    for (int v = 0; v < gristo::kNumVoices; ++v)
+        CHECK_MSG(v == gristo::Snare ? drum[v] == 0.0f : drum[v] > 1e-3f && drum[v] <= 1.0f, gristo::voiceName(v) << ": " << drum[v]);
 }
 
 TEST("plugin: the Beads pitch knob steps through octaves, fifths and fourths; the vast reverb plays")

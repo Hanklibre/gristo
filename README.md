@@ -742,7 +742,11 @@ plays and holds the modulation lanes.
   and **Chance** (per note).
 * **Sound:** each synth has **Duck** (pumps with the kick). **Separate
   outputs** (Master / FX page) gives Kit, Arp 1-3, Chords, Reverb, Beads, Rings
-  and Delay their own plugin outputs.
+  and Delay their own plugin outputs, and each drum too (Kick, Snare, Hihat 1-2,
+  Perc 1-2: clean, without the kit's Tone filter, Drive and grit, ready for your own
+  processing). Kit still carries all the
+  drums, so use either Kit or the single drums. In Ableton: an audio track with
+  *Audio From* set to Gristo's track, the output in the menu below it, Monitor In.
 * **MIDI to the DAW:** drag the handles in the timeline bar onto a track to
   drop 1-8 bars of the selected part or of everything as a MIDI clip.
 

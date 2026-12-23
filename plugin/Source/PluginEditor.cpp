@@ -1531,7 +1531,7 @@ void GristoView::setupPartStrip()
     }
     setupToggle(separateOuts_, p::separateOuts, "Separate outputs");
     setHelp(separateOuts_.button, "Separate outputs",
-            "Sends Kit, Arp 1-3, Chords, Reverb, Beads, Rings and Delay to their own outputs of the plugin (enable them in your DAW) instead of the main mix.");
+            "Sends the kit, each drum, Arp 1-3, Chords, Reverb, Beads, Rings and Delay to their own outputs of the plugin (pick them in your DAW) instead of the main mix. Kit has all the drums; the single drums come out clean, without the kit's Tone filter, Drive and grit.");
 
     tempoBar_.setSliderStyle(juce::Slider::LinearBar);
     tempoBar_.setTextValueSuffix(" bpm");
@@ -2388,7 +2388,7 @@ void GristoView::paint(juce::Graphics& g)
         g.drawText("Input", px + 760, py + 236 + 120, 56, 24, juce::Justification::centredLeft);
         g.setColour(colours::dim);
         g.setFont(juce::FontOptions(11.0f));
-        g.drawFittedText("Separate outputs: Kit, Arp 1-3, Chords, Reverb, Beads, Rings and Delay each get their own plugin output.",
+        g.drawFittedText("Separate outputs: Kit, each drum, Arp 1-3, Chords, Reverb, Beads, Rings and Delay get their own plugin outputs.",
                          { px + 790, py + 160, 270, 34 }, juce::Justification::topLeft, 3);
     }
     else if (page_ == kCirclesPage)

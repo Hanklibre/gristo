@@ -27,7 +27,13 @@ GristoProcessor::GristoProcessor(gristo::params::Edition editionToUse)
                          .withOutput("Reverb", juce::AudioChannelSet::stereo(), false)
                          .withOutput("Beads", juce::AudioChannelSet::stereo(), false)
                          .withOutput("Rings", juce::AudioChannelSet::stereo(), false)
-                         .withOutput("Delay", juce::AudioChannelSet::stereo(), false)),
+                         .withOutput("Delay", juce::AudioChannelSet::stereo(), false)
+                         .withOutput("Kick", juce::AudioChannelSet::stereo(), false)
+                         .withOutput("Snare", juce::AudioChannelSet::stereo(), false)
+                         .withOutput("Hihat 1", juce::AudioChannelSet::stereo(), false)
+                         .withOutput("Hihat 2", juce::AudioChannelSet::stereo(), false)
+                         .withOutput("Perc 1", juce::AudioChannelSet::stereo(), false)
+                         .withOutput("Perc 2", juce::AudioChannelSet::stereo(), false)),
       edition(editionToUse),
       state(*this, nullptr, "GRISTO", p::createLayout(editionToUse))
 {
@@ -488,7 +494,8 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     float* right = mainOut.getNumChannels() > 1 ? mainOut.getWritePointer(1) : nullptr;
 
     // Separate Outputs: every part whose output bus the host has switched on goes
-    // there instead of the main mix. Buses in order: Kit, Arp 1-3, Chords, Reverb, Beads, Rings, Delay.
+    // there instead of the main mix. Buses in order: Kit, Arp 1-3, Chords, Reverb, Beads, Rings, Delay,
+    // then each drum (Kit still carries them all).
     gristo::sound::Stems stems;
     bool anyStem = false;
     if (settings_.separateOuts && right != nullptr)
@@ -498,9 +505,11 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             if (out.getNumChannels() < 2)
                 continue;
             float* const pair[2] = { out.getWritePointer(0), out.getWritePointer(1) };
-            if (bus > 9)
+            constexpr int kFirstDrumBus = 10;
+            if (bus >= kFirstDrumBus + gristo::sound::kNumDrumVoices)
                 continue;
-            float** target = bus == 1 ? stems.kit : bus == 6 ? stems.fx : bus == 7 ? stems.beads : bus == 8 ? stems.rings
+            float** target = bus >= kFirstDrumBus ? stems.drum[bus - kFirstDrumBus]
+                           : bus == 1 ? stems.kit : bus == 6 ? stems.fx : bus == 7 ? stems.beads : bus == 8 ? stems.rings
                            : bus == 9 ? stems.delay : stems.synth[bus - 2];
             target[0] = pair[0];
             target[1] = pair[1];
@@ -518,6 +527,10 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
                 for (int ch = 0; ch < 2; ++ch)
                     if (pair[ch] != nullptr)
                         pair[ch] += rendered;
+            for (auto& pair : at.drum)
+                for (float*& out : pair)
+                    if (out != nullptr)
+                        out += rendered;
             sound_.render(left + rendered, right + rendered, end - rendered, kitGain, anyStem ? &at : nullptr);
         }
         else
