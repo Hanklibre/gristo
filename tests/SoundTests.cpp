@@ -2232,6 +2232,68 @@ TEST("sound: Space: each drum is its own channel, so a snare can give way to the
     CHECK(b.rms(0, b.left.size()) < a.rms(0, a.left.size()));
 }
 
+TEST("sound: Space: the returns duck under the parts; the parts never duck under a return")
+{
+    // A loud part and a quieter return in the same band, both asked to yield fully; then
+    // the other way round, the return louder than the part.
+    auto cuts = [](float partLevel, float returnLevel) {
+        Space space;
+        space.prepare(48000.0f);
+        std::array<float, kSpaceChannels> yield {};
+        yield[kSpaceSynth0] = yield[kSpaceReverb] = 1.0f;
+        space.setParams(yield, 18.0f, kSpaceDefaultTime);
+        for (int i = 0; i < 48000; ++i)
+        {
+            const float x = static_cast<float>(std::sin(2.0 * 3.14159265358979 * 440.0 * i / 48000.0));
+            space.beginSample();
+            float pl = partLevel * x, pr = pl, rl = returnLevel * x, rr = rl;
+            space.process(kSpaceSynth0, pl, pr);
+            space.process(kSpaceReverb, rl, rr);
+        }
+        float part = 0.0f, ret = 0.0f;
+        for (int b = 0; b < kSpaceBands; ++b)
+        {
+            part = std::min(part, space.cutDb(kSpaceSynth0, b));
+            ret = std::min(ret, space.cutDb(kSpaceReverb, b));
+        }
+        return std::make_pair(part, ret);
+    };
+    const auto loudPart = cuts(0.5f, 0.1f), loudReturn = cuts(0.05f, 0.5f);
+    CHECK_MSG(loudPart.second < -12.0f, "return cut " << loudPart.second << " dB");
+    CHECK(loudPart.first == 0.0f);
+    CHECK_MSG(loudReturn.first == 0.0f, "part cut " << loudReturn.first << " dB under a loud return");
+
+    // In the engine: every return is wired, and ducks while the kit plays over its tail.
+    SoundEngine e;
+    e.prepare(48000.0);
+    KitParams kp;
+    kp.reverbSend = 1.0f;
+    kp.delaySend = 1.0f;
+    e.setKit(kp);
+    MixParams mix;
+    mix.space[kSpaceDelay] = mix.space[kSpaceReverb] = 1.0f;
+    mix.spaceDepthDb = 18.0f;
+    e.setMix(mix);
+    Rendered out;
+    float delayCut = 0.0f, reverbCut = 0.0f;
+    for (int hit = 0; hit < 16; ++hit)
+    {
+        e.triggerDrum(0, 1.0f);
+        e.triggerDrum(1, 1.0f);
+        renderInto(e, out, 0.05);
+        for (int b = 0; b < kSpaceBands; ++b)
+        {
+            delayCut = std::min(delayCut, e.spaceCutDb(kSpaceDelay, b));
+            reverbCut = std::min(reverbCut, e.spaceCutDb(kSpaceReverb, b));
+            CHECK(e.spaceCutDb(kSpaceDrum0, b) == 0.0f);
+        }
+        renderInto(e, out, 0.2);
+    }
+    CHECK(out.finite);
+    CHECK_MSG(reverbCut < -3.0f, "reverb cut " << reverbCut << " dB");
+    CHECK_MSG(delayCut < -3.0f, "delay cut " << delayCut << " dB");
+}
+
 namespace {
 // One hit of a drum with its tweak, dry, alive off.
 Rendered drumHit(int voice, const DrumTweak& tweak, float velocity = 0.9f, double seconds = 0.8)

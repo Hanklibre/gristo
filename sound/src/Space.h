@@ -2,14 +2,17 @@
 
 // Space: every mixer channel makes room for the others, band by band.
 //
-// Each channel (every drum of the kit, the three arps, the chords, Rings) has a
+// Each channel (every drum of the kit, the three arps, the chords, Rings, and the
+// delay, Beads and reverb returns) has a
 // dynamic EQ of sixteen bells, 40 Hz to 16 kHz. Each bell is pulled down by how loud the *other*
 // channels are in its band, the way a track under Trackspacer yields to its
 // sidechain. Here every channel is everyone else's sidechain at once: the bus a
 // channel listens to is the sum of all the others, so a snare can give way to the
 // kick inside the kit as well as a bass to the whole kit. How much each one yields is its
 // own Space amount, so a bass can step out of the kick's way while the kick stands
-// its ground.
+// its ground. The returns only listen: they step aside for the dry channels (a
+// ducked reverb, a delay that blooms in the gaps) but are left out of the bus the dry
+// channels hear, so turning a return's Yield up never moves the parts.
 //
 // Zero latency: the bells are minimum-phase filters (state-variable bells, after
 // Andrew Simper's "SvfLinearTrapOptimised2"), and the cuts lag the analysis by one
@@ -29,7 +32,7 @@ namespace gristo::sound {
 class Space
 {
 public:
-    static constexpr int kChannels = kSpaceChannels; // the drums, the synths in order, Rings
+    static constexpr int kChannels = kSpaceChannels; // the drums, the synths in order, Rings, the returns
     static constexpr int kBands = kSpaceBands;
 
     void prepare(float sampleRate)
@@ -253,9 +256,10 @@ private:
         // A channel that played nothing for a whole update has gone quiet: its level
         // falls as if it had been fed silence, and its filters start clean next time.
         const float silentFall = std::pow(1.0f - (steady_ ? steadyCoef_ : release_), static_cast<float>(kUpdateEvery));
-        std::array<float, kBands> total {};
-        for (auto& ch : ch_)
+        std::array<float, kBands> total {}; // the dry channels: what everyone yields to
+        for (int c = 0; c < kChannels; ++c)
         {
+            Channel& ch = ch_[static_cast<size_t>(c)];
             if (!ch.fed)
             {
                 for (int b = 0; b < kBands; ++b)
@@ -263,8 +267,9 @@ private:
                 for (auto& d : ch.detect)
                     d = Svf {};
             }
-            for (int b = 0; b < kBands; ++b)
-                total[b] += ch.power[b];
+            if (c < kSpaceReturn0)
+                for (int b = 0; b < kBands; ++b)
+                    total[b] += ch.power[b];
         }
 
         // Each channel's cuts, from the others' level band by band. The cut glides
@@ -278,7 +283,7 @@ private:
             bool cutting = false;
             for (int b = 0; b < kBands; ++b)
             {
-                const float others = std::max(total[b] - ch.power[b], 0.0f);
+                const float others = c < kSpaceReturn0 ? std::max(total[b] - ch.power[b], 0.0f) : total[b];
                 const float othersDb = 10.0f * std::log10(others + 1.0e-12f);
                 const float ownDb = 10.0f * std::log10(ch.power[b] + 1.0e-12f);
                 const float t = smooth((othersDb - ownDb + kLeadDb) / (kLeadDb + kOverDb))

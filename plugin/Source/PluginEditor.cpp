@@ -2327,13 +2327,9 @@ void GristoView::paint(juce::Graphics& g)
         g.drawText("SENDS", px + 14, py + 50, 60, 14, juce::Justification::centredLeft);
         g.drawText("YIELD", px + 14, py + 236, 60, 14, juce::Justification::centredLeft);
         g.drawText("CUTS", px + 14, py + 270, 60, 14, juce::Justification::centredLeft);
-        // The returns don't yield; their row holds Yield's two global knobs.
-        {
-            const int sx = px + kMixX0 + 6 * kMixColW;
-            g.setColour(colours::dim);
-            g.setFont(juce::FontOptions(10.5f));
-            g.drawFittedText("Yield, for every channel:", sx + 6, py + 228, kMixColW - 8, 34, juce::Justification::centredRight, 2);
-        }
+        // Yield's two settings for every channel, bottom right.
+        g.setColour(colours::faint);
+        g.drawFittedText("YIELD, ALL CHANNELS", px + kPageW - 290, py + kPageH - 52, 150, 28, juce::Justification::centredRight, 2);
         paintSpaceMeters(g);
     }
     else if (page_ == kVoicePage)
@@ -2620,10 +2616,11 @@ void GristoView::resized()
         if (!strip.hasSolo)
             strip.mute.button.setBounds(cx - 13, py + 400, 26, 26);
     }
-    // Yield's own two, where the returns (which don't yield) have their Yield row.
-    placeSmallKnob(spaceDepth_, px + kMixX0 + 7 * kMixColW + kMixColW / 2 - 22, py + 226);
-    placeSmallKnob(spaceTime_, px + kMixX0 + 8 * kMixColW + kMixColW / 2 - 22, py + 226);
-    mixerNote_.setBounds(px + 16, py + kPageH - 44, kPageW - 32, 36);
+    // Yield's own two, for every channel: bottom right, under their own caption, away
+    // from the returns' columns (where a "Time" read as the reverb's).
+    placeSmallKnob(spaceDepth_, px + kPageW - 132, py + kPageH - 58);
+    placeSmallKnob(spaceTime_, px + kPageW - 72, py + kPageH - 58);
+    mixerNote_.setBounds(px + 16, py + kPageH - 44, kPageW - 32 - 300, 36);
     // Rings page
     {
         const int ry = py + 34;

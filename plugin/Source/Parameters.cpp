@@ -730,6 +730,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
         layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID { laneId(laneCcChannel, lane), kVersion }, name + " CC Channel", 1, 16,
                                                              digitone ? 1 : 10));
     }
+    // The returns' Yield, last
+    layout.add(percentParam(yieldDelay, "Delay Yield", 0.0f));
+    layout.add(percentParam(yieldBeads, "Beads Yield", 0.0f));
+    layout.add(percentParam(yieldReverb, "Reverb Yield", 0.0f));
     return layout;
 }
 
@@ -1092,6 +1096,9 @@ sound::MixParams readMixParams(const juce::AudioProcessorValueTreeState& s)
     for (int synth = 0; synth < sound::kNumSynths; ++synth)
         m.space[static_cast<size_t>(sound::kSpaceSynth0 + synth)] = load(s, laneId(yieldSynth, synth));
     m.space[static_cast<size_t>(sound::kSpaceRings)] = load(s, yieldRings);
+    m.space[static_cast<size_t>(sound::kSpaceDelay)] = load(s, yieldDelay);
+    m.space[static_cast<size_t>(sound::kSpaceBeads)] = load(s, yieldBeads);
+    m.space[static_cast<size_t>(sound::kSpaceReverb)] = load(s, yieldReverb);
     m.spaceDepthDb = load(s, yieldDepth);
     m.spaceTime = load(s, yieldTime);
     return m;

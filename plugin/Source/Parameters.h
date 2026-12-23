@@ -221,6 +221,9 @@ inline const juce::String yieldRings = "yldRings";
 inline const juce::String yieldDepth = "yldDepth";
 inline const juce::String yieldSpeed = "yldSpeed"; // unused since yieldTime; old states are carried over
 inline const juce::String yieldTime = "yldTime";   // how long the cuts hold; the top is a steady EQ
+inline const juce::String yieldDelay = "yldDly";   // the returns' Yield: they duck under the dry parts
+inline const juce::String yieldBeads = "yldBeads";
+inline const juce::String yieldReverb = "yldRev";
 inline const juce::String drumYield = "dYield";    // + drum: against the kit's Yield, 0.5 = the same
 // Each drum's Shape (after its engine) and its Layer, a second engine struck with it
 inline const juce::String drumResonance = "dReso";

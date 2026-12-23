@@ -13,9 +13,12 @@ namespace gristo::sound {
 constexpr int kNumDrumVoices = 6; // kick, snare, hihat 1, hihat 2, perc 1, perc 2
 constexpr int kNumSynths = 4;     // one per arp, then the chords (polyphonic)
 constexpr int kChordSynth = 3;
-// Space (see MixParams): its channels (each drum, the synths, Rings) and bands.
+// Space (see MixParams): its channels (each drum, the synths, Rings, then the
+// returns: delay, Beads, reverb) and bands. The returns yield to the dry channels but
+// are not heard by them: a reverb ducks under the parts, never the other way round.
 constexpr int kSpaceDrum0 = 0, kSpaceSynth0 = kSpaceDrum0 + kNumDrumVoices, kSpaceRings = kSpaceSynth0 + kNumSynths;
-constexpr int kSpaceChannels = kSpaceRings + 1, kSpaceBands = 16;
+constexpr int kSpaceReturn0 = kSpaceRings + 1, kSpaceDelay = kSpaceReturn0, kSpaceBeads = kSpaceDelay + 1, kSpaceReverb = kSpaceBeads + 1;
+constexpr int kSpaceChannels = kSpaceReverb + 1, kSpaceBands = 16;
 // Space's Time where the cuts let go in 100 ms, as they always did before it had one.
 constexpr float kSpaceDefaultTime = 0.3633f;
 // How long Space's cuts take to let go at a Time setting, in seconds (infinite at 1:

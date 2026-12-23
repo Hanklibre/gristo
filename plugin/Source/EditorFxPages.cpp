@@ -129,9 +129,9 @@ std::vector<StripSpec> mixerSpecs()
     }
     specs.push_back({ "Rings", p::ringsReverb, p::ringsDelay, p::ringsBeads, p::ringsBeadsPre, p::ringsLevel, p::ringsMute, p::ringsSolo, p::yieldRings,
                       gristo::sound::kSpaceRings });
-    specs.push_back({ "Beads", p::beadsToReverb, {}, {}, {}, p::beadsLevel, p::beadsMute, p::beadsSolo });
-    specs.push_back({ "Delay", p::delayToReverb, {}, p::delayToBeads, {}, p::delayLevel, p::delayMute, {} });
-    specs.push_back({ "Reverb", {}, {}, {}, {}, p::reverbLevel, p::reverbMute, {} });
+    specs.push_back({ "Beads", p::beadsToReverb, {}, {}, {}, p::beadsLevel, p::beadsMute, p::beadsSolo, p::yieldBeads, gristo::sound::kSpaceBeads });
+    specs.push_back({ "Delay", p::delayToReverb, {}, p::delayToBeads, {}, p::delayLevel, p::delayMute, {}, p::yieldDelay, gristo::sound::kSpaceDelay });
+    specs.push_back({ "Reverb", {}, {}, {}, {}, p::reverbLevel, p::reverbMute, {}, p::yieldReverb, gristo::sound::kSpaceReverb });
     return specs;
 }
 } // namespace
@@ -155,9 +155,12 @@ void GristoView::setupMixer()
         knob(strip.delay, spec.delay, "Delay", strip.hasDelay, "How much goes to the delay.");
         knob(strip.beads, spec.beads, "Beads", strip.hasBeads, "How much Beads records of it.");
         knob(strip.space, spec.space, "Yield", strip.hasSpace,
-             "How much this channel gives way to the others, band by band: where the rest of the mix is louder than it "
-             "(a kick under the bass, a lead over the pad), it is pulled down there and only there, so each keeps its own room. "
-             "0: it stands its ground. The bars under it show its cuts, low to high.");
+             i >= 6 ? juce::String("How much this return ducks under the parts, band by band: it steps aside where they play and "
+                                   "blooms in the gaps (a clearer mix without less reverb or delay). The parts never duck under it. "
+                                   "The bars under it show its cuts, low to high.")
+                    : juce::String("How much this channel gives way to the others, band by band: where the rest of the mix is louder than it "
+                                   "(a kick under the bass, a lead over the pad), it is pulled down there and only there, so each keeps its own room. "
+                                   "0: it stands its ground. The bars under it show its cuts, low to high."));
         strip.spaceChannel = spec.spaceChannel;
         strip.spaceCount = spec.spaceCount;
         strip.hasLevel = spec.level.isNotEmpty();
@@ -189,13 +192,14 @@ void GristoView::setupMixer()
         }
     }
     setupSmallKnob(spaceDepth_, p::yieldDepth, "Depth");
+    // (Depth and Time sit bottom right, captioned "Yield, all channels".)
     setHelp(spaceDepth_, "Yield depth", "The deepest cut a channel makes on a band when it yields (each channel's Yield knob scales it).");
     setupSmallKnob(spaceTime_, p::yieldTime, "Time");
     setHelp(spaceTime_, "Yield time", "How long the cuts hold before they let go: from 10 ms (they breathe with every hit) to 3 s. "
                                        "All the way up there is no envelope: a steady EQ drawn from the long-run balance of the mix.");
     mixerNote_.setText("Every level and send lives here. Order: the parts and Rings feed the Delay, the Delay feeds Beads, "
                        "all of them feed the Reverb. Kit levels are per drum, on the left. Yield: a channel steps aside, band by band, "
-                       "where the others are louder (turn it up on the parts that should give way; each drum has its own on its Sound tab).",
+                       "where the others are louder (each drum has its own on its Shape tab); on a return it ducks under the parts.",
                        juce::dontSendNotification);
     mixerNote_.setFont(juce::FontOptions(11.5f));
     mixerNote_.setColour(juce::Label::textColourId, colours::dim);

@@ -796,6 +796,7 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
         m.delay.process(dlyIn, dl, dr);
         dl *= m.delayOut;
         dr *= m.delayOut;
+        m.space.process(kSpaceDelay, dl, dr);
         beadsInL += dl * mix.delayToBeads;
         beadsInR += dr * mix.delayToBeads;
         revIn += (dl + dr) * 0.5f * mix.delayToReverb;
@@ -818,6 +819,7 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
             m.beadsVerb.process(bl, br);
             bl *= m.beadsLevel * 1.5f * m.beadsOpen;
             br *= m.beadsLevel * 1.5f * m.beadsOpen;
+            m.space.process(kSpaceBeads, bl, br);
             revIn += (bl + br) * 0.5f * mix.beadsToReverb;
         }
 
@@ -829,6 +831,7 @@ void SoundEngine::render(float* left, float* right, int numSamples, float gain, 
         m.shimmerFeed = m.fx.shimmer > 0.0f ? dsp::fastTanh(m.shimmer.process((rl + rr) * 0.5f) * 2.5f) * 0.8f * m.fx.shimmer : 0.0f;
         rl *= m.reverbOut;
         rr *= m.reverbOut;
+        m.space.process(kSpaceReverb, rl, rr);
         if (beadsStem)
         {
             toStem(stems->beads, i, bl, br);
