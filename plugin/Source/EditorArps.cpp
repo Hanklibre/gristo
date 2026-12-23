@@ -114,7 +114,7 @@ void GristoView::placeSmallKnob(Knob& k, int x, int y)
 std::vector<juce::Component*> GristoView::arpPageComponents()
 {
     std::vector<juce::Component*> list { &arpOn_.button, &arpLatch_.button, &arpMode_.box, &arpReset_.box, &arpOrder_.box,
-                                         &arpDivide_.box, &arpDivide_.label, &arpTrigMute_.box,
+                                         &arpDivide_.box, &arpDivide_.label, &arpTrigMute_.box, &arpClock_.box,
                                          &arpOrder_.label, &arpScale_.box, &arpScale_.label, &arpNew_, &arpRootLabel_,
                                          arpChannel_.get(), arpRoot_.get(), arpVelocity_.get(), &arpView_,
                                          &arpShiftLabel_, arpShift_.get(), &arpOutLabel_ };
@@ -145,12 +145,16 @@ void GristoView::setupArpPage()
     setupChoice(arpOrder_, p::laneId(p::arpOrder, 0), "Order");
     setupChoice(arpScale_, p::laneId(p::arpScale, 0), "Scale");
     setupChoice(arpDivide_, p::laneId(p::arpDivide, 0), "Step on");
+    setupChoice(arpClock_, p::laneId(p::arpClock, 0), "Clock");
+    arpClock_.label.setVisible(false);
+    setHelp(arpClock_.box, "Clock", "What steps the arp. Drum hits: the drums lit beside it, so the line follows the groove. A note value (1/8, 1/16...): "
+                                    "a steady clock, whatever the drums do. Straight values follow the Shuffle, triplets stay even.");
     setupChoice(arpTrigMute_, p::laneId(p::arpTrigMute, 0), "Triggers");
     arpTrigMute_.label.setVisible(false);
     setHelp(arpTrigMute_.box, "Triggers: pre or post mute/solo",
             "Pre: the arp steps on its trigger drums as written, even while they're muted or another part is soloed (mute a kick, keep the bassline). "
             "Post: a muted or un-soloed drum stops stepping the arp.");
-    setHelp(arpDivide_.box, "Step on", "The arp plays on every trigger hit, or only on every 2nd, 3rd... hit: a slower line over the same drums.");
+    setHelp(arpDivide_.box, "Step on", "The arp plays on every hit (or clock tick), or only on every 2nd, 3rd...: a slower line over the same drums.");
     arpMode_.label.setVisible(false);
     arpReset_.label.setVisible(false);
     setupKnob(arpOctaves_, p::laneId(p::arpOctaves, 0), "Octaves");
@@ -241,6 +245,7 @@ void GristoView::bindArp(int arp)
     bindChoice(arpReset_, p::laneId(p::arpReset, arp));
     bindChoice(arpDivide_, p::laneId(p::arpDivide, arp));
     bindChoice(arpTrigMute_, p::laneId(p::arpTrigMute, arp));
+    bindChoice(arpClock_, p::laneId(p::arpClock, arp));
     bindChoice(arpOrder_, p::laneId(p::arpOrder, arp));
     bindChoice(arpScale_, p::laneId(p::arpScale, arp));
     bindKnob(arpOctaves_, p::laneId(p::arpOctaves, arp));

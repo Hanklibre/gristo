@@ -1312,6 +1312,11 @@ void GristoView::timerCallback()
             c->setAlpha(gen ? 1.0f : 0.35f);
         for (juce::Component* c : std::initializer_list<juce::Component*> { &arpOrder_.box, &arpOrder_.label })
             c->setAlpha(gen ? 0.35f : 1.0f);
+        // On a clock of its own the arp doesn't listen to the drums.
+        const bool drums = ap.clock == gristo::ArpClock::Drums;
+        for (auto& t : arpTriggers_)
+            t.button.setAlpha(drums ? 1.0f : 0.35f);
+        arpTrigMute_.box.setAlpha(drums ? 1.0f : 0.35f);
     }
 }
 
@@ -2721,7 +2726,8 @@ void GristoView::resized()
     arpOn_.button.setBounds(28, kModRowY, 56, 26);
     arpMode_.box.setBounds(92, kModRowY, 104, 26);
     for (int v = 0; v < gristo::kNumVoices; ++v)
-        arpTriggers_[v].button.setBounds(262 + v * 40, kModRowY, 38, 26);
+        arpTriggers_[v].button.setBounds(304 + v * 33, kModRowY, 31, 26);
+    arpClock_.box.setBounds(200, kModRowY, 100, 26);
     arpReset_.box.setBounds(510, kModRowY, 86, 26);
     arpLatch_.button.setBounds(604, kModRowY, 60, 26);
     arpDivide_.label.setBounds(256, kModRowY + 170, 54, 24);

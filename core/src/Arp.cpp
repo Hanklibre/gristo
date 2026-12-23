@@ -64,6 +64,48 @@ int Arp::outputNote(int note, int shift)
     return out;
 }
 
+int arpClockPeriod(ArpClock clock)
+{
+    switch (clock)
+    {
+        case ArpClock::Whole: return 16 * kArpClockPerStep;
+        case ArpClock::Half: return 8 * kArpClockPerStep;
+        case ArpClock::QuarterDotted: return 6 * kArpClockPerStep;
+        case ArpClock::Quarter: return 4 * kArpClockPerStep;
+        case ArpClock::QuarterTriplet: return 32;
+        case ArpClock::EighthDotted: return 3 * kArpClockPerStep;
+        case ArpClock::Eighth: return 2 * kArpClockPerStep;
+        case ArpClock::EighthTriplet: return 16;
+        case ArpClock::Sixteenth: return kArpClockPerStep;
+        case ArpClock::SixteenthTriplet: return 8;
+        case ArpClock::ThirtySecond: return 6;
+        case ArpClock::Drums:
+        case ArpClock::Count: break;
+    }
+    return 0;
+}
+
+const char* arpClockName(ArpClock clock)
+{
+    switch (clock)
+    {
+        case ArpClock::Drums: return "Drum hits";
+        case ArpClock::Whole: return "1/1";
+        case ArpClock::Half: return "1/2";
+        case ArpClock::QuarterDotted: return "1/4 dotted";
+        case ArpClock::Quarter: return "1/4";
+        case ArpClock::QuarterTriplet: return "1/4 triplet";
+        case ArpClock::EighthDotted: return "1/8 dotted";
+        case ArpClock::Eighth: return "1/8";
+        case ArpClock::EighthTriplet: return "1/8 triplet";
+        case ArpClock::Sixteenth: return "1/16";
+        case ArpClock::SixteenthTriplet: return "1/16 triplet";
+        case ArpClock::ThirtySecond: return "1/32";
+        case ArpClock::Count: break;
+    }
+    return "";
+}
+
 const char* arpOrderName(ArpOrder order)
 {
     switch (order)

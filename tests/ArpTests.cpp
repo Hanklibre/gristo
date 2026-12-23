@@ -333,3 +333,115 @@ TEST("arp: monophonic output, slides overlap, every note is released")
     for (const auto& kv : open)
         CHECK(kv.second == 0);
 }
+
+namespace {
+struct ArpOn
+{
+    double beats;
+    int note;
+};
+// Arp 1's notes from an engine that keeps running, between two song positions.
+std::vector<ArpOn> arpNotes(Engine& e, double fromBeat, double toBeat, int blockSize)
+{
+    constexpr double kBpm = 120.0, kRate = 48000.0, kBeatsPerSample = kBpm / (60.0 * kRate);
+    std::vector<ArpOn> notes;
+    std::vector<OutputEvent> out;
+    const auto last = static_cast<std::int64_t>(std::llround(toBeat / kBeatsPerSample));
+    for (auto pos = static_cast<std::int64_t>(std::llround(fromBeat / kBeatsPerSample)); pos < last; pos += blockSize)
+    {
+        BlockInfo b { true, static_cast<double>(pos) * kBeatsPerSample, kBpm, kRate, static_cast<int>(std::min<std::int64_t>(blockSize, last - pos)) };
+        out.clear();
+        e.process(b, out);
+        for (const auto& ev : out)
+            if (ev.noteOn && ev.voice == kArpVoiceBase)
+                notes.push_back({ static_cast<double>(pos + ev.sampleOffset) * kBeatsPerSample, ev.note });
+    }
+    return notes;
+}
+} // namespace
+
+TEST("arp: a clock of its own steps it without any drum")
+{
+    // Onsets in a bar, in beats, for a clock value; the drums are silent and no trigger is set.
+    auto onsets = [](ArpClock clock, float shuffle, int resetBars, int divide, double bars) {
+        Engine engine;
+        EngineParams p;
+        p.pattern.fill.fill(0.0f);
+        p.groove.shuffle = shuffle;
+        ArpParams& a = p.arps[0];
+        a.enabled = true;
+        a.clock = clock;
+        a.divide = divide;
+        a.resetBars = resetBars;
+        a.gateSteps = 0.25f;
+        engine.setParams(p);
+        const int held[] = { 60, 64, 67 };
+        engine.setArpInput(0, held, 3);
+        return arpNotes(engine, 0.0, bars * 4.0, 512);
+    };
+    const std::pair<ArpClock, int> perBar[] = { { ArpClock::Whole, 1 },      { ArpClock::Half, 2 },           { ArpClock::Quarter, 4 },
+                                                { ArpClock::QuarterTriplet, 6 }, { ArpClock::Eighth, 8 },     { ArpClock::EighthTriplet, 12 },
+                                                { ArpClock::Sixteenth, 16 }, { ArpClock::SixteenthTriplet, 24 }, { ArpClock::ThirtySecond, 32 } };
+    for (const auto& rate : perBar)
+    {
+        const ArpClock clock = rate.first;
+        const int count = rate.second;
+        const auto hits = onsets(clock, 0.0f, 4, 1, 1.0);
+        CHECK_MSG(static_cast<int>(hits.size()) == count, arpClockName(clock) << ": " << hits.size() << " notes in a bar");
+        for (size_t i = 0; i < hits.size(); ++i)
+            CHECK_MSG(std::abs(hits[i].beats - 4.0 * static_cast<double>(i) / count) < 1e-3, arpClockName(clock) << " note " << i << " at " << hits[i].beats);
+        const int notes[] = { 60, 64, 67 };
+        for (size_t i = 0; i < hits.size(); ++i)
+            CHECK(hits[i].note == notes[i % 3]);
+    }
+    // Dotted 8ths run on across the bar and start over at the reset (1 bar: 6 notes, 2 bars: 11).
+    CHECK(onsets(ArpClock::EighthDotted, 0.0f, 1, 1, 2.0).size() == 12);
+    CHECK(onsets(ArpClock::EighthDotted, 0.0f, 2, 1, 2.0).size() == 11);
+    // Step on every 2nd tick: half as many.
+    CHECK(onsets(ArpClock::Eighth, 0.0f, 4, 2, 1.0).size() == 4);
+    // 16ths swing with the song, triplets stay even.
+    const auto swung = onsets(ArpClock::Sixteenth, 5.0f, 4, 1, 1.0), triplets = onsets(ArpClock::EighthTriplet, 5.0f, 4, 1, 1.0);
+    CHECK(swung.size() == 16 && swung[1].beats > 0.27);
+    CHECK(triplets.size() == 12 && std::abs(triplets[1].beats - 1.0 / 3.0) < 1e-3);
+}
+
+TEST("arp: a clocked arp plays the same after a jump as straight through")
+{
+    auto params = [] {
+        EngineParams p = fourOnFloorKickArp();
+        p.arps[0].clock = ArpClock::SixteenthTriplet;
+        p.arps[0].resetBars = 2;
+        p.groove.shuffle = 3.0f;
+        return p;
+    }();
+    const int held[] = { 60, 64, 67, 71 };
+    Engine through, jumped;
+    for (Engine* e : { &through, &jumped })
+    {
+        e->setParams(params);
+        e->setArpInput(0, held, 4);
+    }
+    std::vector<ArpOn> a, b = arpNotes(jumped, 5.0, 8.0, 333);
+    for (const auto& e : arpNotes(through, 0.0, 8.0, 512))
+        if (e.beats >= 5.0 - 1e-6)
+            a.push_back(e);
+    CHECK(!a.empty());
+    CHECK_MSG(a.size() == b.size(), a.size() << " vs " << b.size());
+    for (size_t i = 0; i < std::min(a.size(), b.size()); ++i)
+        CHECK(a[i].note == b[i].note && std::abs(a[i].beats - b[i].beats) < 1e-3);
+}
+
+TEST("arp: Post triggers muted for a while don't all play at once when unmuted")
+{
+    Engine engine;
+    EngineParams p = fourOnFloorKickArp();
+    p.arps[0].triggersFollowMute = true;
+    p.partMute[Kick] = true;
+    engine.setParams(p);
+    const int held[] = { 60, 64, 67 };
+    engine.setArpInput(0, held, 3);
+    CHECK(arpNotes(engine, 0.0, 8.0, 512).empty());
+    p.partMute[Kick] = false;
+    engine.setParams(p);
+    CHECK_MSG(arpNotes(engine, 8.0, 12.0, 512).size() == 4, "one note per kick, nothing stale");
+}

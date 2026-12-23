@@ -221,6 +221,7 @@ inline const juce::String yieldRings = "yldRings";
 inline const juce::String yieldDepth = "yldDepth";
 inline const juce::String yieldSpeed = "yldSpeed"; // unused since yieldTime; old states are carried over
 inline const juce::String yieldTime = "yldTime";   // how long the cuts hold; the top is a steady EQ
+inline const juce::String arpClock = "arpClock";   // per arp: what steps it, the drums' hits or a note value
 inline const juce::String yieldDelay = "yldDly";   // the returns' Yield: they duck under the dry parts
 inline const juce::String yieldBeads = "yldBeads";
 inline const juce::String yieldReverb = "yldRev";

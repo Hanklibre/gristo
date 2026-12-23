@@ -77,13 +77,42 @@ int Engine::resetSteps(const ArpParams& p)
 bool Engine::arpActive(int arp) const
 {
     const ArpParams& ap = params_.arps[static_cast<size_t>(arp)];
-    return ap.enabled && std::any_of(ap.triggers.begin(), ap.triggers.end(), [](bool t) { return t; });
+    return ap.enabled && (ap.clock != ArpClock::Drums || std::any_of(ap.triggers.begin(), ap.triggers.end(), [](bool t) { return t; }));
+}
+
+bool Engine::arpClockTick(int arp, std::int64_t step, HitInfo& tick, double& earliest) const
+{
+    // The clock's ticks inside this 16th (none, one or two), counted from the reset bar so
+    // a dotted value starts its phrase over with the arp.
+    const ArpParams& ap = params_.arps[static_cast<size_t>(arp)];
+    const int period = arpClockPeriod(ap.clock);
+    const double straight = static_cast<double>(step) / kStepsPerBeat;
+    const std::int64_t phase = floorMod(step, resetSteps(ap)) * kArpClockPerStep;
+    const int first = static_cast<int>((period - phase % period) % period);
+    // Triplets run even; the other values swing with the drums.
+    const bool triplet = period % 3 != 0;
+    const double start = triplet ? straight : gridAt(step);
+    const double length = triplet ? 1.0 / kStepsPerBeat : gridAt(step + 1) - start;
+    earliest = std::min(start, straight);
+    if (first >= kArpClockPerStep)
+        return false;
+    tick = HitInfo {};
+    tick.on = true;
+    tick.gridBeats = tick.timeBeats = start + length * first / kArpClockPerStep;
+    tick.rollCount = 1 + (kArpClockPerStep - 1 - first) / period;
+    tick.rollSpacingBeats = length * period / kArpClockPerStep;
+    // A light metre in the velocities, so a clocked line doesn't sound typed in.
+    tick.accent = first == 0 && floorMod(step, kStepsPerBar) == 0;
+    tick.velocityNorm = tick.accent ? 1.0f : first == 0 && floorMod(step, kStepsPerBeat) == 0 ? 0.8f : kNormalVelocity;
+    return true;
 }
 
 bool Engine::arpTrigger(int arp, std::int64_t step, double bpm, HitInfo& best, double& earliest) const
 {
     // Simultaneous trigger hits advance the arp once; the loudest hit wins.
     const ArpParams& ap = params_.arps[static_cast<size_t>(arp)];
+    if (ap.clock != ArpClock::Drums)
+        return arpClockTick(arp, step, best, earliest);
     bool found = false;
     earliest = std::numeric_limits<double>::infinity();
     for (int v = 0; v < kNumVoices; ++v)
@@ -105,6 +134,9 @@ bool Engine::arpTrigger(int arp, std::int64_t step, double bpm, HitInfo& best, d
             found = true;
         }
     }
+    // Every trigger muted (Post): the steps still pass, so unmuting doesn't play them all at once.
+    if (!std::isfinite(earliest))
+        earliest = static_cast<double>(step) / kStepsPerBeat;
     return found;
 }
 
@@ -538,6 +570,7 @@ void Engine::processArp(int arp, double ppqStart, double ppqEnd, double bpm)
 
     const int resetLen = resetSteps(params_.arps[static_cast<size_t>(arp)]);
     const int divide = std::clamp(params_.arps[static_cast<size_t>(arp)].divide, 1, 16);
+    const bool clocked = params_.arps[static_cast<size_t>(arp)].clock != ArpClock::Drums;
     for (int guard = 0; guard < kMaxStepsPerBlock; ++guard)
     {
         const std::int64_t s = st.nextStep;
@@ -555,7 +588,8 @@ void Engine::processArp(int arp, double ppqStart, double ppqEnd, double bpm)
             const std::int64_t cycle = floorDiv(s, resetLen);
             for (int r = 0; r < hit.rollCount; ++r)
             {
-                const float ramp = hit.rollCount > 1 ? 0.55f + 0.45f * static_cast<float>(r) / static_cast<float>(hit.rollCount - 1) : 1.0f;
+                // A drum's roll crescendos; a clock's two ticks in a 16th are just even.
+                const float ramp = clocked ? (r > 0 ? kNormalVelocity / hit.velocityNorm : 1.0f) : hit.rollCount > 1 ? 0.55f + 0.45f * static_cast<float>(r) / static_cast<float>(hit.rollCount - 1) : 1.0f;
                 if (st.triggers++ % divide != 0)
                     continue;
                 playArp(arp, s, st.count, cycle, hit.timeBeats + r * hit.rollSpacingBeats, hit.velocityNorm * ramp);

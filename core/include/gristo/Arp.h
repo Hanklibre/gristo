@@ -8,8 +8,9 @@ namespace gristo {
 
 // Drum-clocked arpeggiators / sequencers. Each arp is stepped by hits of one or more
 // drum voices (the drums keep playing), so its notes inherit the groove, humanize and
-// probability of those voices. The step counter restarts every N bars, counted from
-// song position, so jumps, loops and bounces always line up.
+// probability of those voices; or by a steady clock of its own (ArpClock). The step
+// counter restarts every N bars, counted from song position, so jumps, loops and
+// bounces always line up.
 
 constexpr int kNumArps = 3;
 constexpr int kMaxArpSteps = 16;    // generator pattern length
@@ -51,12 +52,37 @@ enum class ArpScale : int
     Count
 };
 
+// What steps an arp: the drums' hits, or a note value. Straight and dotted values follow
+// the song's shuffle (so the line stays in the pocket with the drums); triplets are
+// already a swing of their own and stay even. The list only grows at the end.
+enum class ArpClock : int
+{
+    Drums = 0,
+    Whole,
+    Half,
+    QuarterDotted,
+    Quarter,
+    QuarterTriplet,
+    EighthDotted,
+    Eighth,
+    EighthTriplet,
+    Sixteenth,
+    SixteenthTriplet,
+    ThirtySecond,
+    Count
+};
+
+constexpr int kArpClockPerStep = 12; // resolution: twelfths of a 16th divide every rate evenly
+int arpClockPeriod(ArpClock clock);  // in twelfths of a 16th; 0 for Drums
+const char* arpClockName(ArpClock clock);
+
 const char* arpOrderName(ArpOrder order);
 const char* arpScaleName(ArpScale scale);
 
 struct ArpParams
 {
     bool enabled = false;
+    ArpClock clock = ArpClock::Drums;         // Drums: `triggers` step it; else this note value does
     std::array<bool, kNumVoices> triggers {}; // drum voices that step the arp
     // Post mute/solo: a drum that is muted (or silent under another part's solo) stops
     // stepping the arp. Off (pre): the arp follows the drums as written, heard or not.

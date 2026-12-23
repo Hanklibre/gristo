@@ -734,6 +734,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
     layout.add(percentParam(yieldDelay, "Delay Yield", 0.0f));
     layout.add(percentParam(yieldBeads, "Beads Yield", 0.0f));
     layout.add(percentParam(yieldReverb, "Reverb Yield", 0.0f));
+    // What steps each arp, last
+    juce::StringArray clocks;
+    for (int i = 0; i < static_cast<int>(ArpClock::Count); ++i)
+        clocks.add(arpClockName(static_cast<ArpClock>(i)));
+    for (int a = 0; a < kNumArps; ++a)
+        layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { laneId(arpClock, a), kVersion },
+                                                                "Arp " + juce::String(a + 1) + " Clock", clocks, 0));
     return layout;
 }
 
@@ -833,6 +840,7 @@ EngineParams readEngineParams(const juce::AudioProcessorValueTreeState& s, const
         ap.mode = static_cast<ArpMode>(juce::jlimit(0, 1, static_cast<int>(load(s, laneId(arpMode, a)))));
         for (int v = 0; v < kNumVoices; ++v)
             ap.triggers[static_cast<size_t>(v)] = load(s, slotId(arpTrigger, a, v)) > 0.5f;
+        ap.clock = static_cast<ArpClock>(juce::jlimit(0, static_cast<int>(ArpClock::Count) - 1, static_cast<int>(load(s, laneId(arpClock, a)))));
         ap.resetBars = kResetBarChoices[juce::jlimit(0, 4, static_cast<int>(load(s, laneId(arpReset, a))))];
         ap.divide = kArpDivideChoices[juce::jlimit(0, 5, static_cast<int>(load(s, laneId(arpDivide, a))))];
         ap.order = static_cast<ArpOrder>(juce::jlimit(0, static_cast<int>(ArpOrder::Count) - 1, static_cast<int>(load(s, laneId(arpOrder, a)))));

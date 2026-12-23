@@ -389,7 +389,7 @@ private:
     // Arp page: one set of controls, bound to the arp being shown
     Toggle arpOn_, arpLatch_;
     Toggle arpTriggers_[gristo::kNumVoices];
-    Choice arpMode_, arpReset_, arpOrder_, arpScale_, arpDivide_, arpTrigMute_, chordStabMute_;
+    Choice arpMode_, arpReset_, arpOrder_, arpScale_, arpDivide_, arpTrigMute_, arpClock_, chordStabMute_;
     Knob arpOctaves_, arpGate_, arpLength_, arpDensity_, arpAccent_, arpSlide_, arpMutate_, arpProb_, arpProbRandom_;
     Toggle arpFollow_;
     juce::TextButton arpNew_;
