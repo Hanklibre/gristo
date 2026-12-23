@@ -96,6 +96,8 @@ private:
     juce::ComboBox laneBars_;
     std::unique_ptr<ComboIdAttachment> laneBarsAttachment_;
     Stepper laneCc_ { "CC" }, laneChannel_ { "Ch" };
+    juce::TextButton laneTarget_; // what the lane moves on the Digitone: a menu of its parameters
+    void showLaneTargetMenu();
     int selectedLane_ = 0;
 
     int presetRefresh_ = 0, statusRefresh_ = 0;

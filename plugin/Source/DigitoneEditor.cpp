@@ -1,5 +1,6 @@
 #include "DigitoneEditor.h"
 #include "Theme.h"
+#include "DigitoneMidi.h"
 
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
@@ -181,9 +182,10 @@ DigitoneView::DigitoneView(GristoProcessor& proc)
     }
     styleButton(shapes_);
     addAndMakeVisible(shapes_);
-    shapes_.onClick = [this] {
+    // The safe pointer is made out here: MSVC can't take `this` in a nested lambda's capture.
+    shapes_.onClick = [this, safe = juce::Component::SafePointer<DigitoneView>(this)] {
         LaneEditor::shapeMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&shapes_),
-                                              [safe = juce::Component::SafePointer<DigitoneView>(this)](int result) {
+                                              [safe](int result) {
                                                   if (safe != nullptr && result > 0)
                                                       safe->laneEditor_.applyShape(static_cast<gristo::ModShape>(result - 1));
                                               });
@@ -195,6 +197,9 @@ DigitoneView::DigitoneView(GristoProcessor& proc)
     laneChannel_.onStep = [this](int delta) { stepParameter(p::laneId(p::laneCcChannel, selectedLane_), delta); };
     addAndMakeVisible(laneCc_);
     addAndMakeVisible(laneChannel_);
+    styleButton(laneTarget_);
+    laneTarget_.onClick = [this] { showLaneTargetMenu(); };
+    addAndMakeVisible(laneTarget_);
     selectLane(0);
 
     setSize(kWidth, kHeight); // last: lays out everything made above
@@ -322,6 +327,53 @@ void DigitoneView::showPresetMenu()
                        });
 }
 
+void DigitoneView::showLaneTargetMenu()
+{
+    // Grouped as on the Digitone's own pages; a pick sets the CC, and the channel when it
+    // moves between a track and the FX channel.
+    juce::PopupMenu menu;
+    menu.addItem(1, "Off (no CC)");
+    juce::String group;
+    juce::PopupMenu sub;
+    auto flush = [&] {
+        if (group.isNotEmpty())
+            menu.addSubMenu(group, sub);
+        sub = {};
+    };
+    const int cc = intParameter(p::laneId(p::laneCc, selectedLane_));
+    const int channel = intParameter(p::laneId(p::laneCcChannel, selectedLane_));
+    const auto* current = digitone::findTarget(cc, channel);
+    for (size_t i = 0; i < digitone::kCcTargets.size(); ++i)
+    {
+        const auto& t = digitone::kCcTargets[i];
+        if (group != t.group)
+        {
+            flush();
+            group = t.group;
+        }
+        sub.addItem(100 + static_cast<int>(i), juce::String(t.name) + "  (CC " + juce::String(t.cc) + ")", true, &t == current);
+    }
+    flush();
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&laneTarget_),
+                       [safe = juce::Component::SafePointer<DigitoneView>(this)](int result) {
+                           if (safe == nullptr || result <= 0)
+                               return;
+                           const int lane = safe->selectedLane_;
+                           if (result == 1)
+                           {
+                               safe->setParameter(p::laneId(p::laneCc, lane), 0.0f);
+                               return;
+                           }
+                           const auto& t = digitone::kCcTargets[static_cast<size_t>(result - 100)];
+                           safe->setParameter(p::laneId(p::laneCc, lane), static_cast<float>(t.cc));
+                           const auto channelId = p::laneId(p::laneCcChannel, lane);
+                           if (t.fx)
+                               safe->setParameter(channelId, static_cast<float>(digitone::kFxChannel));
+                           else if (safe->intParameter(channelId) == digitone::kFxChannel)
+                               safe->setParameter(channelId, 1.0f); // back from the effects: the kick's track
+                       });
+}
+
 void DigitoneView::showSceneMenu(int scene)
 {
     juce::PopupMenu menu;
@@ -408,8 +460,21 @@ void DigitoneView::timerCallback()
             repaint(trackRowArea(part).removeFromLeft(24));
         a = next < 0.02f ? 0.0f : next;
     }
-    laneCc_.setValue(intParameter(p::laneId(p::laneCc, selectedLane_)));
-    laneChannel_.setValue(intParameter(p::laneId(p::laneCcChannel, selectedLane_)));
+    {
+        const int cc = intParameter(p::laneId(p::laneCc, selectedLane_));
+        const int channel = intParameter(p::laneId(p::laneCcChannel, selectedLane_));
+        laneCc_.setValue(cc);
+        laneChannel_.setValue(channel);
+        juce::String target = "Send to: nothing";
+        if (cc > 0)
+        {
+            const auto* t = digitone::findTarget(cc, channel);
+            target = t != nullptr ? juce::String(t->name) : "CC " + juce::String(cc);
+            target << (channel == digitone::kFxChannel ? "  (FX)" : "  (track " + juce::String(channel) + ")");
+        }
+        if (laneTarget_.getButtonText() != target)
+            laneTarget_.setButtonText(target);
+    }
 
     undo_.setEnabled(processor_.canUndo());
     {
@@ -499,7 +564,7 @@ void DigitoneView::paint(juce::Graphics& g)
     drawPanel(g, { 16 + kPatternW, kBottomY, kWidth - kPatternW - 24, kBottomH }, "Lanes");
     g.setColour(colours::faint);
     g.setFont(juce::FontOptions(11.0f));
-    g.drawText("each lane sends its curve as a CC (CC 0: none sent)", 30 + kPatternW, kBottomY + kBottomH - 22, 360, 16,
+    g.drawText("the lane moves a Digitone parameter: pick it, or set any CC and channel", 30 + kPatternW, kBottomY + kBottomH - 22, 420, 16,
                juce::Justification::centredLeft);
 }
 
@@ -577,6 +642,7 @@ void DigitoneView::resized()
     shapes_.setBounds(lx + 4 * 70 + 6, kBottomY + 24, 76, 28);
     laneBars_.setBounds(lx + lw - 86, kBottomY + 24, 86, 28);
     laneEditor_.setBounds(lx, kBottomY + 58, lw, kBottomH - 120);
+    laneTarget_.setBounds(lx, kBottomY + kBottomH - 56, lw - 248, 30);
     laneCc_.setBounds(lx + lw - 236, kBottomY + kBottomH - 56, 112, 30);
     laneChannel_.setBounds(lx + lw - 116, kBottomY + kBottomH - 56, 116, 30);
 }
@@ -604,18 +670,26 @@ public:
         addAndMakeVisible(done_);
 
         juce::String text;
-        text << "Connect the Digitone with a USB cable (on a tablet: USB-C to USB-C; the tablet is the host).\n"
-                "On the Digitone: SETTINGS > SYSTEM > USB CONFIG: USB MIDI (or Overbridge).\n"
-                "SETTINGS > MIDI CONFIG > SYNC: turn clock receive and transport receive on, so it follows Play.\n"
-                "SETTINGS > MIDI CONFIG > CHANNELS: give each track the channel below.\n"
-                "Then pick the Digitone as the MIDI output here.\n\n"
+        // The steps, as the Digitone II manual (OS 1.12) names its menus.
+        text << "1. Cable: the Digitone II has a USB-B port. From a tablet: a USB-C to USB-B cable (or a USB-C "
+                "adapter on the included A-to-B cable); the tablet is the host. From a computer: the included cable.\n"
+                "2. SETTINGS > SYSTEM > USB CONFIG: USB MIDI (or USB AUDIO/MIDI).\n"
+                "3. SETTINGS > MIDI CONFIG > PORT CONFIG: INPUT FROM: USB (or MIDI+USB); RECEIVE NOTES and "
+                "RECEIVE CC/NRPN on.\n"
+                "4. SETTINGS > MIDI CONFIG > SYNC: CLOCK RECEIVE and TRANSPORT RECEIVE on, so it follows Play.\n"
+                "5. SETTINGS > MIDI CONFIG > CHANNELS: tracks 1-16 are on channels 1-16 by default, which is "
+                "what Gristo plays below. For lanes on the delay, reverb, chorus or compressor set FX CONTROL CH "
+                "to " << digitone::kFxChannel << " (track " << digitone::kFxChannel << " then shares it: leave it empty).\n"
+                "6. Pick the Digitone as the MIDI output here.\n\n"
                 "Gristo part  ->  Digitone track (MIDI channel)\n";
         auto value = [&processor](const juce::String& id) { return juce::roundToInt(processor.state.getRawParameterValue(id)->load()); };
         for (int part = 0; part < gristo::kNumParts; ++part)
             text << "   " << gristo::partName(part) << "  ->  " << value(channelId(part)) << "\n";
-        text << "\nEvery drum plays its note (C4 by default: the track's own pitch). Arps and chords play "
-                "their notes as they are. A lane with a CC number sends its curve on its channel; look the "
-                "numbers up in the MIDI appendix of the Digitone's manual (filter frequency, send levels...).";
+        text << "\nEvery drum plays note 60 by default (C5 in Elektron's naming, middle C): the track's own sound "
+                "at its own pitch. Arps and chords play their notes as they are. The Digitone's own trigs "
+                "still play along with the clock: start from an empty pattern to hear Gristo alone, or layer "
+                "them. Each lane can move one Digitone parameter (Filter Frequency, sends, LFO depth...) on a "
+                "track, or an effect on the FX channel.";
         help_.setMultiLine(true);
         help_.setReadOnly(true);
         help_.setText(text, false);

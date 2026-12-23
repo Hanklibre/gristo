@@ -5,6 +5,7 @@
 
 #include <set>
 
+#include "DigitoneMidi.h"
 #include "PluginProcessor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -1814,4 +1815,21 @@ TEST("plugin: a lane with a CC number sends its curve on its channel, only when 
     CHECK(lastValue == 127);
     CHECK_MSG(flat == 1, flat << " flat CCs"); // sent once, at the start
     CHECK(other == 0);
+}
+
+TEST("plugin: the Digitone lane targets are valid CCs, each found again by its CC and channel")
+{
+    std::set<std::pair<int, bool>> seen;
+    for (const auto& t : digitone::kCcTargets)
+    {
+        CHECK(t.cc >= 1 && t.cc <= 127);
+        CHECK_MSG(seen.insert({ t.cc, t.fx }).second, t.name << " shares CC " << t.cc);
+        const auto* found = digitone::findTarget(t.cc, t.fx ? digitone::kFxChannel : 1);
+        CHECK(found == &t);
+    }
+    // Gristo's ten tracks stay clear of the FX channel.
+    GristoProcessor dn(p::Edition::Digitone);
+    for (int part = 0; part < gristo::kNumVoices; ++part)
+        CHECK(juce::roundToInt(getParam(dn, p::voiceId(p::voiceChannel, part))) != digitone::kFxChannel);
+    CHECK(juce::roundToInt(getParam(dn, p::chordChannel)) != digitone::kFxChannel);
 }

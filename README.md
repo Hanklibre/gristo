@@ -94,20 +94,27 @@ Gristo.
   Digitone tracks (each with On / Follow for the arps, Mute, one knob: Fill, Notes or
   Chance, and its track); the chord map; the drum pattern and the four lanes.
 * **Tracks:** the six drums play tracks 1-6, the arps 7-9, the chords track 10, each
-  drum on C4 (the track plays its own sound at its own pitch). Change a track with its
-  - / + .
+  drum on note 60 (C5 in Elektron's naming: the track plays its own sound at its own
+  pitch). These are the Digitone's default track channels, so nothing needs changing
+  there. Change a track with its - / + .
 * **Clock:** Play sends Start, the MIDI clock (24 pulses a beat, each on its sample) and
   Stop, so the Digitone's own sequencer, LFOs and delays follow. Clock can be switched
   off. In a host, starting mid-song sends the song position and Continue.
-* **Lanes as CCs:** give a lane a CC number and channel, and it sends its curve, step
-  by step, only when the value changes. The Digitone's CC numbers are in the MIDI
-  appendix of its manual.
-* **Setup** picks the MIDI output and lists the Digitone settings: USB CONFIG to USB
-  MIDI, clock and transport receive on, and each track's channel. A green dot shows a
-  connected Digitone.
-* **On an Android tablet:** a USB-C to USB-C cable is enough; the tablet is the USB host
-  and the Digitone appears as a MIDI output. The app needs audio running to keep time,
-  but plays nothing.
+* **Lanes move Digitone parameters:** pick one from the lane's menu (filter frequency
+  and envelope, amp, level and pan, the delay / reverb / chorus sends, overdrive and
+  bit reduction, LFO speed and depth, the first synth knobs; or the delay time and
+  feedback, reverb decay, chorus depth and compressor mix on the FX channel), or set
+  any CC and channel. The lane sends its curve step by step, only when the value
+  changes. The numbers come from appendix C of the Digitone II manual (OS 1.12).
+* **Setup** picks the MIDI output and lists the Digitone settings, as its manual names
+  them: USB CONFIG to USB MIDI; PORT CONFIG input from USB with RECEIVE NOTES and
+  RECEIVE CC/NRPN on; clock and transport receive on; FX CONTROL CH to 16 for the
+  effect lanes. A green dot shows a connected Digitone. The Digitone's own trigs play
+  along with the clock, so start from an empty pattern to hear Gristo alone.
+* **On an Android tablet:** the Digitone II's USB port is USB-B, so use a USB-C to USB-B
+  cable (or a USB-C adapter on the included A-to-B cable). The tablet is the USB host
+  and the Digitone appears as a MIDI output. The app needs audio running to keep
+  time, but plays nothing.
 * Also in Gristo itself: the settings now offer a MIDI output, MIDI out is sent
   timestamped (about a millisecond, not a whole buffer), and the clock and lane CCs
   are there too (off by default).
