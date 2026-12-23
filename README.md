@@ -23,8 +23,9 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
 * **Per voice:** Fill, Fill Random, Probability, Probability Random, Humanize,
   Dynamics, Velocity range (1–127), MIDI note, MIDI channel and Mute, laid out
   as a mixer-style grid. Hover any control for a one-line explanation.
-* **Three drum-clocked arps:** each arp steps forward when the drum voices you
-  pick (kick, snare, any mix) play, and restarts every 1/2/4/8/16 bars. *Arp*
+* **Three arps, clocked by the drums or a note value:** each arp steps forward when
+  the drum voices you pick (kick, snare, any mix) play, or on a clock of its own (1/1 to
+  1/32), and restarts every 1/2/4/8/16 bars. *Arp*
   mode plays the chord you hold on MIDI in (Up / Down / Up-Down / Random / As
   Played, 1–4 octaves, Latch). *Generate* mode is a Sting-style sequencer:
   pattern length, density (rests), accents, slides and Mutate, over the held
@@ -118,6 +119,30 @@ Gristo.
 * Also in Gristo itself: the settings now offer a MIDI output, MIDI out is sent
   timestamped (about a millisecond, not a whole buffer), and the clock and lane CCs
   are there too (off by default).
+
+### An arp clock, Yield on the effects, and a tidier screen
+
+* **Arps: Stepped by** a clock instead of the drums: 1/1 to 1/32, with dotted and
+  triplet rates. Straight and dotted rates swing with Shuffle, triplets stay even;
+  downbeats play a little louder. *Drum hits* is as before. Also on each arp's row in
+  Gristo DN.
+* **Yield on the returns:** the reverb, the delay and Beads can duck out of the parts'
+  way, band by band (Mixer, on their own strips): a big reverb that clears for the kick
+  and blooms between the hits. The parts never duck for the effects. Yield's own Depth
+  and Time are now marked as Yield's, bottom right of the Mixer (Time is not the reverb's
+  length: that is Size, on the FX page).
+* **On / off in the part strip:** each arp and the chords have a light to switch them on
+  from any page; parts that are off are dimmed.
+* **Arp and Chords pages** laid out again: every field has a name, Dice and Keep sit top
+  right, and the chord map is bigger. *Pre / Post mute* now reads **Muted drums: Still
+  count / Don't count**.
+* **Click a name:** a drum's name on the Drums page picks it; a strip's name on the
+  Mixer opens its page. Mutate has a button by its amount on the Play page.
+* **Keys:** Ctrl+Z undo, Ctrl+Shift+Z or Ctrl+Y redo, Ctrl+S save the preset (Cmd on a
+  Mac). In the standalone apps also Space play, M mutate, 1-8 recall a scene, and E Edit
+  (Gristo). In a DAW the plain keys are left to the DAW. Gristo DN has no Ctrl+S.
+* Fixed: with *Post mute* and every trigger drum muted, unmuting could play a burst of
+  late arp notes.
 
 ### Fixed: chords Played by Keys while stopped
 
@@ -292,8 +317,9 @@ digital model" (ICMC 2014). Yield's bells are Andrew Simper's state-variable fil
   (**Near .. Far**), **New** for four more, **Use** to keep the one you hear, **Back**
   to return to what you had.
 * **Arp and stab triggers before or after the mute** (on each arp page, by Step on,
-  and by the chords' stab drums): *Pre* (as before) the arp steps on its drums even
-  while they're muted or another part is soloed; *Post* a silent drum stops stepping it.
+  and by the chords' stab drums), **Muted drums**: *Still count* (as before) the arp
+  steps on its drums even while they're muted or another part is soloed; *Don't count*
+  a silent drum stops stepping it.
 * **Bolder chord suggestions:** next to the style's usual next chords (rings), up to
   three bolder ones that still share notes (dashed, with a spark). A slot's
   right-click menu can **fit the neighbours to it** (the chords either side move to

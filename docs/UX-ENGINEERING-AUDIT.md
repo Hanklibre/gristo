@@ -169,5 +169,21 @@ Round of 23 Dec 2026 (Gristo DN, the Digitone edition):
   pin 24 pulses a beat to the sample, Start / Stop, CCs only on change, the defaults
   and a silent kit.
 
+Round of 23 Dec 2026, later (UI cleanup, arp clock, Yield on the returns):
+
+- UX 4 / 9 (names): every field on the Arp and Chords pages has its name over it; "Pre /
+  Post mute" became "Muted drums: Still count / Don't count"; amounts are in percent
+  everywhere (Fill, Chaos, Humanize and Dynamics read 0..1 before). Yield's Time was
+  taken for the reverb's: both of Yield's shared knobs now sit under its name.
+- UX 6 (status): switches for whole parts show their state ("On" / "Off" with a light);
+  parts that are off are dimmed in the strip.
+- UX 7 (fewer steps): arps and chords switch on from any page; painted drum and channel
+  names are links; keyboard shortcuts, the plain ones only in the apps, since a DAW uses
+  them itself. A scene key never stores, so a stray press can't overwrite one.
+- UX 11 (targets): the Drums tabs went from 18 to 24 px high and 52..70 to 80 wide.
+- Consistency: a knob's name is above it on every page; Dice and Keep top right.
+- Engineering: about 130 lines of controls that were built and never shown are gone, and
+  the arp and chord blocks no longer have a coordinate system of their own.
+
 Still open: the tablet layout (5), juxtaposing two patterns side by side (UX 14), host
 sync status at a glance (UX 6), splitting `paint` and `resized` by page.
