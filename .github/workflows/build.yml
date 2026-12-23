@@ -132,13 +132,23 @@ jobs:
         shell: bash
         run: xvfb-run -a android/JUCE/Projucer --resave android/${{ matrix.app }}.jucer
 
+      # Gradle's downloads are kept between runs: Maven Central limits how often the
+      # shared runners may ask (429), which failed builds before they compiled anything.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ matrix.app }}-${{ hashFiles('android/*.jucer', 'android/*.gradle') }}
+          restore-keys: gradle-
+
       - name: Build the APK
         shell: bash
         working-directory: android/Builds/${{ matrix.folder }}
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace assembleRelease_Release
+          ./gradlew --no-daemon --stacktrace -I "$GITHUB_WORKSPACE/android/maven-mirror.init.gradle" assembleRelease_Release
 
       - name: Package
         shell: bash

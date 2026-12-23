@@ -1,0 +1,7 @@
+// Maven Central turns busy CI machines away (429 Too Many Requests). Google's official
+// mirror of it is asked first; what it lacks still comes from Central.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+beforeProject { project ->
+    project.buildscript.repositories { maven { url mirror } }
+    project.repositories { maven { url mirror } }
+}
