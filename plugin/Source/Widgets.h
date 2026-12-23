@@ -64,6 +64,20 @@ private:
     juce::ParameterAttachment attachment_;
 };
 
+// The app's plain keys (Space, M, 1-8) need the focus inside the view, but a window that
+// opens or comes back to the front keeps it on its own frame. Never in a DAW: its own
+// keys would stop working. Call from the view's timer.
+inline void keepAppKeyFocus(juce::Component& view)
+{
+    if (!juce::JUCEApplicationBase::isStandaloneApp() || !view.isShowing())
+        return;
+    if (auto* peer = view.getPeer(); peer == nullptr || !peer->isFocused())
+        return;
+    const auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    if (focused == nullptr || focused->isParentOf(&view))
+        view.grabKeyboardFocus();
+}
+
 class ModDropTarget : public juce::DragAndDropTarget
 {
 public:

@@ -11,12 +11,6 @@ void GristoView::setupSoundPage()
     setupSmallKnob(kitDecay_, p::kitDecay, "Decay");
     setupSmallKnob(kitTone_, p::kitTone, "Tone");
     setupSmallKnob(kitDrive_, p::kitDrive, "Drive");
-    for (int v = 0; v < gristo::kNumVoices; ++v)
-    {
-        setupSmallKnob(drumLevels_[v], p::voiceId(p::drumLevel, v), kTriggerNames[v]);
-        drumLevels_[v].label.setColour(juce::Label::textColourId, voiceColours[v]);
-        setHelp(drumLevels_[v], juce::String(gristo::voiceName(v)) + " level", "Volume of this drum in the built-in kit.");
-    }
     setHelp(soundKit_.box, "Drum kit", "Twelve synthesized kits, from 808 and Trap to House 909, Jungle, Amapiano and Dancehall. The knobs shape the whole kit.");
     setHelp(kitTune_, "Kit Tune", "Tunes every drum up or down (semitones). Low tune = deeper 808s.");
     setHelp(kitDecay_, "Kit Decay", "Shorter or longer drums. 50% = as designed; turn up for long trap 808 booms.");
@@ -99,7 +93,7 @@ void GristoView::setupSoundPage()
     setupKnob(fxFeedback_, p::fxFeedback, "Feedback");
     setupChoice(fxTime_, p::fxTime, "Delay");
     fxTime_.label.setFont(juce::FontOptions(10.5f));
-    setHelp(fxSize_, "Reverb Size", "Small room to big hall.");
+    setHelp(fxSize_, "Reverb Size", "The room and its time: a small room with a short tail to a big hall that rings on.");
     setHelp(fxFeedback_, "Delay Feedback", "How many echoes. Tape and BBD saturate as they build up; a BBD can be pushed close to runaway.");
     setupChoice(delayType_, p::delayType, "Type");
     delayType_.label.setFont(juce::FontOptions(10.5f));
@@ -135,41 +129,10 @@ void GristoView::setupSoundPage()
         makeTarget(knob->slider, knob->slider, target);
         targetSliders_[static_cast<size_t>(target)] = &knob->slider;
     }
-
-    for (int lane = 0; lane < gristo::kNumModLanes; ++lane)
-    {
-        soundLaneHandles_[lane].setLane(lane);
-        soundLaneHandles_[lane].setCompact(true);
-        addAndMakeVisible(soundLaneHandles_[lane]);
-        setHelp(soundLaneHandles_[lane], "Lane " + juce::String(lane + 1),
-                "Drag onto any knob here (or tap it, then tap the knob): filter sweeps, drive, sends, reverb size... Draw the curve on the Modulation tab.");
-    }
 }
 
 // ---------------------------------------------------------------------------------
 // Chords page
-
-std::vector<juce::Component*> GristoView::soundPageComponents()
-{
-    std::vector<juce::Component*> list { &soundKit_.box, &fxTime_.box, &fxTime_.label };
-    auto addKnob = [&list](Knob& k) {
-        list.push_back(&k.slider);
-        list.push_back(&k.label);
-    };
-    for (Knob* k : { &kitTune_, &kitDecay_, &kitTone_, &kitDrive_, &fxSize_, &fxFeedback_ })
-        addKnob(*k);
-    for (auto& k : drumLevels_)
-        addKnob(k);
-    for (auto& row : synthRows_)
-    {
-        list.push_back(&row.sound);
-        for (Knob* k : { &row.cutoff, &row.resonance, &row.env, &row.attack, &row.release, &row.glide, &row.duck, &row.body })
-            addKnob(*k);
-    }
-    for (auto& h : soundLaneHandles_)
-        list.push_back(&h);
-    return list;
-}
 
 std::vector<juce::Component*> GristoView::synthComponents(int synth)
 {

@@ -5,7 +5,7 @@
 #include "EditorLayout.h"
 
 namespace {
-constexpr int kPadY = kPageY + 44, kPadSize = 62;
+constexpr int kPadY = kPageY + 49, kPadSize = 62;
 constexpr int kPadNoteY = kPageY + 124, kPlayedY = kPageY + 160, kPadControlsY = kPageY + 206;
 } // namespace
 

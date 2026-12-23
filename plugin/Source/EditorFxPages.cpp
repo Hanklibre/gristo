@@ -52,6 +52,7 @@ void GristoView::setupBeads()
 void GristoView::setupRings()
 {
     setupToggle(ringsOn_, p::ringsOn, "On");
+    ringsOn_.button.getProperties().set("kind", "power");
     setHelp(ringsOn_.button, "Rings on", "Switches Rings on. Every note of the part it is played by strums it.");
     setupChoice(ringsSource_, p::ringsSource, "Played by");
     setHelp(ringsSource_.box, "Played by", "The part whose notes strum Rings and set its pitch: an arp (one note at a time) or the chords (each chord rolls over a few milliseconds). Either way it plays in the song's key.");
@@ -193,6 +194,13 @@ void GristoView::setupMixer()
     }
     setupSmallKnob(spaceDepth_, p::yieldDepth, "Depth");
     // (Depth and Time sit bottom right, captioned "Yield, all channels".)
+    for (auto& link : toMixer_)
+    {
+        link.setButtonText("Level + Yield: Mixer");
+        link.onClick = [this] { partSelect_[kMixerPart].triggerClick(); };
+        addAndMakeVisible(link);
+        setHelp(link, "To the Mixer", "This effect's level, mute and sends, and its Yield (how much it ducks under the parts), are on the Mixer with every other channel.");
+    }
     setHelp(spaceDepth_, "Yield depth", "The deepest cut a channel makes on a band when it yields (each channel's Yield knob scales it).");
     setupSmallKnob(spaceTime_, p::yieldTime, "Time");
     setHelp(spaceTime_, "Yield time", "How long the cuts hold before they let go: from 10 ms (they breathe with every hit) to 3 s. "

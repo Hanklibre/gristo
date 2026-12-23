@@ -20,6 +20,7 @@ public:
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
+    bool keyPressed(const juce::KeyPress&) override;
 
     std::function<void(float)> onScaleChosen;
     std::function<void()> onKeysToggled;
@@ -30,9 +31,6 @@ public:
     // of the view at a time.
     std::vector<juce::Component*> headerControls();
     void setHeaderExternal(bool external) { headerExternal_ = external; resized(); }
-    void showBottomPage(int page);
-    int lastArpPage() const { return lastArpPage_; } // the arp page shown last (1..kNumArps)
-    std::function<void(int)> onBottomPageChanged;     // the panel's own tabs changed the page
     void showHelp(juce::Component* component) { showHelpFor(component); }
     juce::String helpTitle() const { return helpTitle_; }
     juce::String helpText() const { return helpText_; }
@@ -43,8 +41,6 @@ public:
     void disarmLane();
     int armedLane() const { return armedLane_; }
     std::function<void()> onArmChanged;
-    static constexpr int kChordsPageIndex = 1 + gristo::kNumArps;
-    static constexpr int kSoundsPageIndex = 2 + gristo::kNumArps;
 
 private:
     struct Knob
@@ -109,7 +105,6 @@ private:
     gristo::Engine previewEngine_;
 
     MapPad mapPad_;
-    PatternView patternView_;
     TimelineView timelineView_;
     juce::Label nodeLabel_;
     juce::TextButton sizeButton_, keysButton_ { "Keys" };
@@ -152,7 +147,6 @@ private:
     void showVoiceTab(int tab);
     std::unique_ptr<VelocityRange> velocityRanges_[gristo::kNumVoices];
     std::unique_ptr<NoteSelector> notes_[gristo::kNumVoices];
-    Toggle mutes_[gristo::kNumVoices];
     juce::TextButton sampleButtons_[gristo::kNumVoices]; // your own one-shot per drum
     void showSampleMenu(int voice);
 
@@ -161,19 +155,19 @@ private:
     Knob humanize_, dynamics_;
     Toggle lock_, linear_;
     Toggle kitOn_, freeRun_;
-    Knob kitGain_, freeTempo_, noteLength_;
+    Knob noteLength_;
     std::unique_ptr<NumberSelector> channels_[gristo::kNumVoices];
 
     // Bottom panel pages: 0 = modulation, 1..kNumArps = arps, then chords and sounds
     static constexpr int kChordsPage = 1 + gristo::kNumArps;
-    static constexpr int kSoundsPage = 2 + gristo::kNumArps;
-    static constexpr int kMasterPage = kSoundsPage; // pages: 0 = drums, 1..3 = arps, chords, master
+    static constexpr int kMasterPage = 2 + gristo::kNumArps; // pages: 0 = drums, 1..3 = arps, chords, master
     // Part strip: the ten parts and Master / FX; the selected one fills the page.
     juce::TextButton partSelect_[gristo::kNumParts + 3]; // the parts, FX / Beads, Rings, Mixer
     static constexpr int kRingsPart = gristo::kNumParts + 1;
     static constexpr int kMixerPart = gristo::kNumParts + 2;
     Toggle partMute_[gristo::kNumParts], partSolo_[gristo::kNumParts], separateOuts_;
     Knob partLevel_[gristo::kNumParts];
+    Toggle partOn_[gristo::kNumParts - gristo::kNumVoices]; // the arps' and the chords' on switch, in the strip
     std::array<float, gristo::kNumParts> activity_ {};
     int selectedPart_ = 0;
     juce::Slider tempoBar_, levelBar_;
@@ -181,6 +175,9 @@ private:
     juce::ComboBox dragBars_;
     DragOutHandle dragPart_, dragAll_;
     void setupPartStrip();
+    // Names painted on the page that open something when clicked (a drum in Voices, a mixer strip).
+    int partAt(juce::Point<int> pos) const;
+    static juce::Rectangle<int> voiceNameArea(int voice);
     // Undo, dice, scenes, macros
     juce::TextButton undoButton_ { "Undo" }, redoButton_ { "Redo" }, diceAllButton_ { "Dice" };
     juce::TextButton abButtons_[2] { juce::TextButton { "A" }, juce::TextButton { "B" } };
@@ -204,16 +201,14 @@ private:
     std::vector<juce::Component*> drumsPageComponents();
     std::vector<juce::Component*> masterPageComponents();
     std::vector<juce::Component*> synthComponents(int synth);
-    juce::TextButton pageTabs_[3 + gristo::kNumArps];
     bool isArpPage() const { return page_ >= 1 && page_ <= gristo::kNumArps; }
-    int page_ = 0, lastArpPage_ = 1;
+    int page_ = 0;
     void showPage(int page);
     void setupArpPage();
     void bindArp(int arp);
     void updateArpOutput(const gristo::EngineParams& params, int arp);
     std::vector<juce::Component*> modulationPageComponents();
     std::vector<juce::Component*> arpPageComponents();
-    std::vector<juce::Component*> soundPageComponents();
     void setupSoundPage();
     void setupSmallKnob(Knob&, const juce::String& paramId, const juce::String& text);
     static void placeSmallKnob(Knob&, int x, int y);
@@ -235,8 +230,8 @@ private:
     };
     void updateToneLabels(int synth);
     Choice soundKit_, fxTime_;
+    juce::TextButton toMixer_[3]; // Reverb, Delay, Beads: where their level and Yield are
     Knob kitTune_, kitDecay_, kitTone_, kitDrive_, fxSize_, fxFeedback_; // the kit's sends: on the Mixer
-    Knob drumLevels_[gristo::kNumVoices];
     SynthRow synthRows_[gristo::sound::kNumSynths];
 
     // Chords page (the harmony pad is shared with the Play screen)
@@ -383,7 +378,7 @@ private:
     void showLearnMenu(juce::Component& component);
     std::vector<juce::Component*> playPageComponents();
     void setEditMode(bool edit);
-    LaneHandle soundLaneHandles_[gristo::kNumModLanes];
+    juce::TextButton mutateButton_ { "Mutate" }; // on the Play page, with its amount
     std::vector<std::pair<Knob*, int>> soundTargets_; // Sounds-page knob -> modulation target
 
     // Arp page: one set of controls, bound to the arp being shown
@@ -393,12 +388,11 @@ private:
     Knob arpOctaves_, arpGate_, arpLength_, arpDensity_, arpAccent_, arpSlide_, arpMutate_, arpProb_, arpProbRandom_;
     Toggle arpFollow_;
     juce::TextButton arpNew_;
-    juce::Label arpRootLabel_, arpShiftLabel_, arpOutLabel_;
+    juce::Label arpRootLabel_, arpOutLabel_;
     std::unique_ptr<NumberSelector> arpChannel_, arpShift_;
     std::unique_ptr<NoteSelector> arpRoot_;
     std::unique_ptr<VelocityRange> arpVelocity_;
     ArpView arpView_;
-    LaneHandle arpLaneHandles_[gristo::kNumModLanes]; // drag sources on the arp page
     void bindArpTargets(int arp);
 
     // Modulation panel

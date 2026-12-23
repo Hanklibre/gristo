@@ -235,7 +235,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
     // Map
     layout.add(floatParam(mapX, "Map X", { 0.0f, 1.0f }, 0.5f));
     layout.add(floatParam(mapY, "Map Y", { 0.0f, 1.0f }, 0.5f));
-    layout.add(floatParam(chaos, "Chaos", { 0.0f, 1.0f }, 0.0f));
+    layout.add(percentParam(chaos, "Chaos", 0.0f));
     layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID { variation, kVersion }, "Variation", 0, 99, 0));
     layout.add(percentParam(mapRandom, "Map Random", 0.0f));
 
@@ -243,7 +243,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
     for (int v = 0; v < kNumVoices; ++v)
     {
         const juce::String name = voiceName(v);
-        layout.add(floatParam(voiceId(fill, v), name + " Fill", { 0.0f, 1.0f }, pattern.fill[static_cast<size_t>(v)]));
+        layout.add(percentParam(voiceId(fill, v), name + " Fill", pattern.fill[static_cast<size_t>(v)]));
         layout.add(percentParam(voiceId(probability, v), name + " Probability", 1.0f));
         layout.add(percentParam(voiceId(fillRandom, v), name + " Fill Random", 0.0f));
         layout.add(percentParam(voiceId(voiceHumanize, v), name + " Humanize", 1.0f, 2.0f));
@@ -306,7 +306,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
     layout.add(percentParam(feelRandom, "Flam Random", 0.0f));
 
     // Humanize + dynamics
-    layout.add(floatParam(humanize, "Humanize", { 0.0f, 1.0f }, 0.0f));
+    layout.add(percentParam(humanize, "Humanize", 0.0f));
     // The big knobs
     layout.add(percentParam(busy, "Busy", 0.5f));
     layout.add(percentParam(loose, "Loose", 0.4f));
@@ -316,7 +316,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
     layout.add(percentParam(alive, "Alive", 0.5f));
     layout.add(percentParam(space, "Space", 0.5f));
     layout.add(boolParam(humanizeLock, "Humanize Lock", false));
-    layout.add(floatParam(dynamics, "Dynamics", { 0.0f, 1.0f }, 0.6f));
+    layout.add(percentParam(dynamics, "Dynamics", 0.6f));
 
     // Output
     layout.add(floatParam(noteLength, "Note Length", { 0.02f, 1.0f }, 0.125f, "beats"));
@@ -374,7 +374,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
     }
     layout.add(boolParam(kitOn, "Sound On", !digitone));
     layout.add(boolParam(separateOuts, "Separate Outputs", false));
-    layout.add(floatParam(kitGain, "Sound Level", { 0.0f, 1.0f }, 0.7f));
+    layout.add(percentParam(kitGain, "Sound Level", 0.7f));
 
     // Built-in sounds
     {
@@ -621,9 +621,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
         layout.add(boolParam(voiceId(voiceLock, v), juce::String(voiceName(v)) + " Lock", false));
     for (int a = 0; a < kNumArps; ++a)
         layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { laneId(arpTrigMute, a), kVersion },
-                                                                "Arp " + juce::String(a + 1) + " Triggers", juce::StringArray { "Pre mute/solo", "Post mute/solo" }, 0));
+                                                                "Arp " + juce::String(a + 1) + " Triggers", juce::StringArray { "Still count", "Don't count" }, 0));
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { chordStabMute, kVersion }, "Chord Stab Triggers",
-                                                            juce::StringArray { "Pre mute/solo", "Post mute/solo" }, 0));
+                                                            juce::StringArray { "Still count", "Don't count" }, 0));
     layout.add(percentParam(chordComp, "Chord Comp", 0.0f));
     for (int k = 0; k < kNumLfos; ++k)
     {

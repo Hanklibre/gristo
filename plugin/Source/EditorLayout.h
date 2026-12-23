@@ -34,13 +34,8 @@ constexpr int kVoiceRowH = 44;
 constexpr int kPadPanelH = 404, kKnobPanelH = 140, kKnobSlotW = 178;
 constexpr int kPlayTimelineY = kPageY + kPadPanelH + 8 + kKnobPanelH + 8;
 
-// The arp and chord blocks keep their own 952-wide layout (from x = 24), moved into the page.
-constexpr int kBlockDx = kPageX - 24 + (kPageW - 952) / 2;
-constexpr int kModY = 60;
 constexpr int kSlotX = 972;
-constexpr int kModRowY = kModY + 34;      // the block's first row
 constexpr int kSlotRowY[] = { kTimelineY + 34, kTimelineY + 72, kTimelineY + 110, kTimelineY + 148 };
-constexpr int kModBottomY = kModY + 234;  // the bottom row of the arp / chord blocks
 const char* const kTriggerNames[] = { "BD", "SD", "H1", "H2", "P1", "P2" };
 
 const float kScales[] = { 0.7f, 0.8f, 0.9f, 1.0f, 1.1f, 1.25f };

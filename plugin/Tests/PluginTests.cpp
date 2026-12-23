@@ -1885,3 +1885,43 @@ TEST("plugin: played by Keys, the chords sound while stopped too, and nothing el
     CHECK_MSG(ons == offs && ons > 0, ons << " ons " << offs << " offs");
     CHECK(others > 0);
 }
+
+TEST("plugin: an arp's clock reaches the engine, and a project from before it steps on the drums")
+{
+    auto proc = makeProcessor();
+    setParam(*proc, p::laneId(p::arpClock, 1), static_cast<float>(gristo::ArpClock::Eighth));
+    auto params = p::readEngineParams(proc->state, proc->modPoints);
+    CHECK(params.arps[1].clock == gristo::ArpClock::Eighth);
+    CHECK(params.arps[0].clock == gristo::ArpClock::Drums);
+
+    juce::MemoryBlock state;
+    proc->getStateInformation(state);
+    auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
+    CHECK(xml != nullptr);
+    if (xml == nullptr)
+        return;
+    for (auto* child = xml->getFirstChildElement(); child != nullptr;)
+    {
+        auto* next = child->getNextElement();
+        if (child->getStringAttribute("id") == p::laneId(p::arpClock, 1))
+            xml->removeChildElement(child, true);
+        child = next;
+    }
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary(*xml, old);
+    GristoProcessor loaded;
+    loaded.setStateInformation(old.getData(), static_cast<int>(old.getSize()));
+    CHECK(p::readEngineParams(loaded.state, loaded.modPoints).arps[1].clock == gristo::ArpClock::Drums);
+}
+
+TEST("plugin: amounts read and are typed in percent, with the same values and defaults behind them")
+{
+    auto proc = makeProcessor();
+    for (const auto& id : { p::voiceId(p::fill, 0), juce::String(p::chaos), juce::String(p::humanize), juce::String(p::dynamics), juce::String(p::kitGain) })
+    {
+        auto* param = proc->state.getParameter(id);
+        CHECK(param != nullptr && param->getText(param->convertTo0to1(0.4f), 32).containsChar('%'));
+        CHECK(param != nullptr && std::abs(param->convertFrom0to1(param->getValueForText("40%")) - 0.4f) < 0.001f);
+    }
+    CHECK(std::abs(getParam(*proc, p::dynamics) - 0.6f) < 0.001f && std::abs(getParam(*proc, p::kitGain) - 0.7f) < 0.001f);
+}

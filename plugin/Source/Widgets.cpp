@@ -151,10 +151,13 @@ void GristoLookAndFeel::drawLinearSlider(juce::Graphics& g, int x, int y, int wi
         juce::Path rounded;
         rounded.addRoundedRectangle(area, 7.0f);
         g.reduceClipRegion(rounded);
-        g.setColour(fill.withAlpha(0.32f));
-        g.fillRect(juce::Rectangle<float>(lo, area.getY(), std::max(1.0f, hi - lo), area.getHeight()));
-        g.setColour(fill.withAlpha(0.9f));
-        g.fillRect(juce::Rectangle<float>(sliderPos - 1.0f, area.getY(), 2.0f, area.getHeight()));
+        if (hi - lo > 0.75f || !bipolar) // at rest a two-way bar is empty: no line through its "0 %"
+        {
+            g.setColour(fill.withAlpha(0.32f));
+            g.fillRect(juce::Rectangle<float>(lo, area.getY(), std::max(1.0f, hi - lo), area.getHeight()));
+            g.setColour(fill.withAlpha(0.9f));
+            g.fillRect(juce::Rectangle<float>(sliderPos - 1.0f, area.getY(), 2.0f, area.getHeight()));
+        }
     }
     g.setColour(colours::outline);
     g.drawRoundedRectangle(area.reduced(0.5f), 7.0f, 1.0f);
@@ -179,6 +182,34 @@ void GristoLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& 
     g.drawRoundedRectangle(area.reduced(0.5f), corner, 1.0f);
     g.setColour(on ? colour.brighter(0.15f) : (highlighted ? colours::text : colours::dim.brighter(0.25f)));
     g.setFont(juce::FontOptions(area.getHeight() < 22.0f ? 11.0f : 12.0f, juce::Font::bold));
+    const juce::String kind = b.getProperties()["kind"].toString();
+    if (kind == "power" || kind == "led")
+    {
+        // A part's on switch: a light, and (with room) the state it is in, not the word "On" while off.
+        const bool text = kind == "power";
+        const auto light = juce::Rectangle<float>(8.0f, 8.0f).withCentre({ text ? area.getX() + 13.0f : area.getCentreX(), area.getCentreY() });
+        g.setColour(on ? colour.brighter(0.2f) : colours::faint);
+        if (on)
+            g.fillEllipse(light);
+        else
+            g.drawEllipse(light.reduced(0.6f), 1.2f);
+        if (text)
+        {
+            g.setColour(on ? colour.brighter(0.15f) : colours::text.withAlpha(0.75f));
+            g.drawText(on ? "On" : "Off", area.toNearestInt().withTrimmedLeft(20).withTrimmedRight(3), juce::Justification::centred);
+        }
+        return;
+    }
+    if (kind == "play")
+    {
+        g.setColour(on ? colour.brighter(0.15f) : colours::text);
+        const float cy = area.getCentreY(), x = area.getX() + 11.0f;
+        juce::Path icon;
+        icon.addTriangle(x, cy - 5.0f, x, cy + 5.0f, x + 8.5f, cy);
+        g.fillPath(icon);
+        g.drawText(b.getButtonText(), area.toNearestInt().withTrimmedLeft(22), juce::Justification::centredLeft);
+        return;
+    }
     g.drawFittedText(b.getButtonText(), area.toNearestInt().reduced(4, 0), juce::Justification::centred, 1, 0.8f);
 }
 
@@ -1530,6 +1561,8 @@ void HarmonyPad::paint(juce::Graphics& g)
             g.fillEllipse(first.x - 3.5f, first.y - 3.5f, 7.0f, 7.0f); // where it starts
         }
     }
+    if (cellArea({ 0, 0 }).getHeight() < 44.0f) // small chords: the words would sit on their names
+        return;
     g.setColour(colours::dim);
     g.setFont(juce::FontOptions(10.0f));
     g.drawText("darker", 6, getHeight() - 14, 60, 12, juce::Justification::bottomLeft);
@@ -2363,7 +2396,7 @@ void Stepper::paint(juce::Graphics& g)
     g.drawText("+", r.withTrimmedLeft(r.getWidth() - 26.0f), juce::Justification::centred);
     g.setColour(colours::text);
     g.setFont(juce::FontOptions(12.0f));
-    g.drawText(name_ + "  " + juce::String(value_), r.reduced(26.0f, 0.0f), juce::Justification::centred);
+    g.drawText(name_.isEmpty() ? juce::String(value_) : name_ + "  " + juce::String(value_), r.reduced(26.0f, 0.0f), juce::Justification::centred);
 }
 
 void Stepper::mouseDown(const juce::MouseEvent& e)

@@ -7,6 +7,7 @@
 void GristoView::setupChordPage()
 {
     setupToggle(chordOn_, p::chordOn, "On");
+    chordOn_.button.getProperties().set("kind", "power");
     setupChoice(chordKey_, p::chordKey, "Key");
     setupChoice(chordMinor_, p::chordMinor, "Mode");
     setupChoice(chordMode_, p::chordMode, "Played by");
@@ -52,10 +53,10 @@ void GristoView::setupChordPage()
     setHelp(chordPush_.box, "Push", "Held: when the chords change. On the 1, or early (pushed, anticipating the bar: a 16th, an 8th, a beat ahead) or late (laid back: a 16th, an 8th or a beat behind).");
     setupChoice(chordRestrike_, p::chordRestrike, "Strike");
     setupChoice(chordReset_, p::chordReset, "Reset");
-    setupChoice(chordStabMute_, p::chordStabMute, "Stab triggers");
+    setupChoice(chordStabMute_, p::chordStabMute, "Muted drums");
     chordStabMute_.label.setVisible(false);
-    setHelp(chordStabMute_.box, "Stab triggers: pre or post mute/solo",
-            "Pre: stabs play on their drums as written, even while those drums are muted or another part is soloed. Post: a muted or un-soloed drum stops triggering stabs.");
+    setHelp(chordStabMute_.box, "Muted drums",
+            "Still count: stabs play on their drums as written, even while those are muted or another part is soloed. Don't count: a muted or un-soloed drum stops triggering stabs.");
     chordReset_.label.setVisible(false);
     setHelp(chordReset_.box, "Back to the 1", "How the progression finds its way back to the first beat of a bar, like a reset into a sequencer. "
                                               "Hold to the bar: the last chord rings on to the next bar line, so the loop is whole bars. "
@@ -395,7 +396,7 @@ void GristoView::updateChordPageLayout(const gristo::ChordParams& c)
     show(chordWander_.slider, false); // the Play page's knob
     show(chordWander_.label, false);
     show(chordRate_.box, !keys);
-    chordRate_.box.setTopLeftPosition(kBlockDx + (wander ? 482 : 358), chordRate_.box.getY()); // beside Played by when alone
+    chordRate_.box.setTopLeftPosition(kPageX + (wander ? 494 : 368), chordRate_.box.getY()); // beside Played by when alone
     show(progression_, !keys);
     show(addChord_, progression);
     show(chordReset_.box, progression);
@@ -501,7 +502,7 @@ void GristoView::updateChordPage(const gristo::EngineParams& params)
             }
         }
     auto name = [](int note) { return juce::MidiMessage::getMidiNoteName(note, true, true, 3); };
-    juce::String text = "MIDI out " + name(lo) + " - " + name(hi) + ".  Live: key zone " + name(lo) + " - " + name(hi);
+    juce::String text = "MIDI out " + name(lo) + " - " + name(hi) + "\nLive: key zone " + name(lo) + " - " + name(hi);
     if (c.shift != 0)
         text << ", Pitch " << (c.shift > 0 ? "-" : "+") << std::abs(c.shift);
     chordOutLabel_.setText(text, juce::dontSendNotification);

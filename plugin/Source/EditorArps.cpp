@@ -114,12 +114,11 @@ void GristoView::placeSmallKnob(Knob& k, int x, int y)
 std::vector<juce::Component*> GristoView::arpPageComponents()
 {
     std::vector<juce::Component*> list { &arpOn_.button, &arpLatch_.button, &arpMode_.box, &arpReset_.box, &arpOrder_.box,
-                                         &arpDivide_.box, &arpDivide_.label, &arpTrigMute_.box, &arpClock_.box,
+                                         &arpDivide_.box, &arpDivide_.label, &arpTrigMute_.box, &arpTrigMute_.label, &arpClock_.box, &arpClock_.label,
+                                         &arpMode_.label, &arpReset_.label,
                                          &arpOrder_.label, &arpScale_.box, &arpScale_.label, &arpNew_, &arpRootLabel_,
                                          arpChannel_.get(), arpRoot_.get(), arpVelocity_.get(), &arpView_,
-                                         &arpShiftLabel_, arpShift_.get(), &arpOutLabel_ };
-    for (auto& handle : arpLaneHandles_)
-        list.push_back(&handle);
+                                         arpShift_.get(), &arpOutLabel_ };
     for (auto& t : arpTriggers_)
         list.push_back(&t.button);
     list.push_back(&arpFollow_.button);
@@ -137,26 +136,23 @@ std::vector<juce::Component*> GristoView::arpPageComponents()
 void GristoView::setupArpPage()
 {
     setupToggle(arpOn_, p::laneId(p::arpOn, 0), "On");
+    arpOn_.button.getProperties().set("kind", "power");
     setupToggle(arpLatch_, p::laneId(p::arpLatch, 0), "Latch");
     for (int v = 0; v < gristo::kNumVoices; ++v)
         setupToggle(arpTriggers_[v], p::slotId(p::arpTrigger, 0, v), kTriggerNames[v]);
-    setupChoice(arpMode_, p::laneId(p::arpMode, 0), "Mode");
-    setupChoice(arpReset_, p::laneId(p::arpReset, 0), "Reset");
+    setupChoice(arpMode_, p::laneId(p::arpMode, 0), "Notes");
+    setupChoice(arpReset_, p::laneId(p::arpReset, 0), "Restart");
     setupChoice(arpOrder_, p::laneId(p::arpOrder, 0), "Order");
     setupChoice(arpScale_, p::laneId(p::arpScale, 0), "Scale");
     setupChoice(arpDivide_, p::laneId(p::arpDivide, 0), "Step on");
-    setupChoice(arpClock_, p::laneId(p::arpClock, 0), "Clock");
-    arpClock_.label.setVisible(false);
-    setHelp(arpClock_.box, "Clock", "What steps the arp. Drum hits: the drums lit beside it, so the line follows the groove. A note value (1/8, 1/16...): "
+    setupChoice(arpClock_, p::laneId(p::arpClock, 0), "Stepped by");
+    setHelp(arpClock_.box, "Stepped by", "What steps the arp. Drum hits: the drums lit beside it, so the line follows the groove. A note value (1/8, 1/16...): "
                                     "a steady clock, whatever the drums do. Straight values follow the Shuffle, triplets stay even.");
-    setupChoice(arpTrigMute_, p::laneId(p::arpTrigMute, 0), "Triggers");
-    arpTrigMute_.label.setVisible(false);
-    setHelp(arpTrigMute_.box, "Triggers: pre or post mute/solo",
-            "Pre: the arp steps on its trigger drums as written, even while they're muted or another part is soloed (mute a kick, keep the bassline). "
-            "Post: a muted or un-soloed drum stops stepping the arp.");
+    setupChoice(arpTrigMute_, p::laneId(p::arpTrigMute, 0), "Muted drums");
+    setHelp(arpTrigMute_.box, "Muted drums",
+            "Still count: the arp steps on its drums as written, even while they're muted or another part is soloed (mute a kick, keep the bassline). "
+            "Don't count: a muted or un-soloed drum stops stepping the arp.");
     setHelp(arpDivide_.box, "Step on", "The arp plays on every hit (or clock tick), or only on every 2nd, 3rd...: a slower line over the same drums.");
-    arpMode_.label.setVisible(false);
-    arpReset_.label.setVisible(false);
     setupKnob(arpOctaves_, p::laneId(p::arpOctaves, 0), "Octaves");
     setupKnob(arpGate_, p::laneId(p::arpGate, 0), "Gate");
     setupKnob(arpLength_, p::laneId(p::arpLength, 0), "Length");
@@ -166,7 +162,7 @@ void GristoView::setupArpPage()
     setupKnob(arpMutate_, p::laneId(p::arpMutate, 0), "Mutate");
     setupKnob(arpProb_, p::laneId(p::arpProbability, 0), "Prob");
     setupRandomKnob(arpProbRandom_, p::laneId(p::arpProbabilityRandom, 0), "Random");
-    setupToggle(arpFollow_, p::laneId(p::arpFollow, 0), "Chords");
+    setupToggle(arpFollow_, p::laneId(p::arpFollow, 0), "Follow chords");
     arpNew_.setButtonText("New");
     arpNew_.onClick = [this] {
         // Roll a new pattern: a different seed for the generator.
@@ -178,22 +174,9 @@ void GristoView::setupArpPage()
     arpRootLabel_.setFont(juce::FontOptions(12.0f));
     arpRootLabel_.setColour(juce::Label::textColourId, colours::dim);
     addAndMakeVisible(arpRootLabel_);
-    arpShiftLabel_.setText("Shift", juce::dontSendNotification);
-    arpShiftLabel_.setFont(juce::FontOptions(12.0f));
-    arpShiftLabel_.setColour(juce::Label::textColourId, colours::dim);
-    addAndMakeVisible(arpShiftLabel_);
     arpOutLabel_.setFont(juce::FontOptions(11.5f));
     addAndMakeVisible(arpOutLabel_);
     addAndMakeVisible(arpView_);
-    for (int lane = 0; lane < gristo::kNumModLanes; ++lane)
-    {
-        arpLaneHandles_[lane].setLane(lane);
-        arpLaneHandles_[lane].setCompact(true);
-        addAndMakeVisible(arpLaneHandles_[lane]);
-        setHelp(arpLaneHandles_[lane], "Lane " + juce::String(lane + 1),
-                "Drag onto Prob, Density, Accent, Slide, Gate, Octaves, Length, Velocity, or the note view (Transpose). Draw the curve on the Modulation tab.");
-    }
-
     setHelp(arpOn_.button, "Arp on", "Switch this arp on. It plays on its own MIDI channel; the drums keep playing.");
     setHelp(arpMode_.box, "Mode", "Arp: plays the notes held on MIDI in. Generate: a Sting-style pattern over the held notes, or the Root + Scale when nothing is held.");
     for (int v = 0; v < gristo::kNumVoices; ++v)
@@ -203,7 +186,6 @@ void GristoView::setupArpPage()
     setHelp(arpLatch_.button, "Latch", "On: keeps playing the last chord after you let go. Off: plays only while keys are held.");
     setHelp(arpOrder_.box, "Order", "Arp mode: the order the held notes are played in.");
     setHelp(arpScale_.box, "Scale", "Generate mode: the scale used when no notes are held.");
-    setHelp(arpShiftLabel_, "Out Shift", "Moves this arp's MIDI out into its own note range, so Live can split it from the drums and the other arps by key zone.");
     setHelp(arpOutLabel_, "MIDI out range", "Where this arp's notes land, and how to set up the Instrument Rack chain in Live. Red = it overlaps the drums, another arp or the chords.");
     setHelp(arpRootLabel_, "Root", "Generate mode: key root and lowest note when no notes are held.");
     setHelp(arpOctaves_, "Octaves", "How many octaves the notes are spread over.");

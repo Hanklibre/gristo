@@ -416,9 +416,9 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             startChord(sequenceCells_[static_cast<size_t>(sequenceIndex_)].load());
             auditionLeft_ = beatsToSamples(sequenceBeats_[static_cast<size_t>(sequenceIndex_)].load());
         }
-        else if (const int request = auditionRequest_.load(); request != auditionHandled_)
+        else if (const int single = auditionRequest_.load(); single != auditionHandled_)
         {
-            auditionHandled_ = request;
+            auditionHandled_ = single;
             sequenceIndex_ = -1;
             stopAudition();
             if (kitOn)

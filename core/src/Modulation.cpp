@@ -188,7 +188,7 @@ float dejaVuValue(const LfoParams& p, std::int64_t n)
     }
     const float r = 2.0f * (dv - 0.5f);
     const bool jump = rnd::unit(rnd::hash(p.seed, kDejaVuJump, n)) < r;
-    const std::int64_t read = jump ? std::min<std::int64_t>(length - 1, static_cast<std::int64_t>(rnd::unit(rnd::hash(p.seed, kDejaVuWhere, n)) * length)) : slot;
+    const std::int64_t read = jump ? std::min<std::int64_t>(length - 1, static_cast<std::int64_t>(rnd::unit(rnd::hash(p.seed, kDejaVuWhere, n)) * static_cast<float>(length))) : slot;
     return origin(read);
 }
 
