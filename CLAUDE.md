@@ -24,6 +24,9 @@ it true when the architecture changes.
    shared layout grid in `EditorLayout.h`) and `Widgets.*` (custom components), drawn
    from a 30 Hz timer that reads parameters and the processor's display atomics. The UI
    never touches the live engine; it runs its own preview engine for drawing.
+   `DigitoneEditor.*` is the Digitone edition's one-screen editor: the same processor,
+   built as a second app (`GristoDN` in CMake, `android/GristoDN.jucer`, define
+   `GRISTO_DIGITONE`) whose `Edition` only changes defaults and keeps the kit silent.
 
 Keep musical logic in `core/`: the UI and the processor ask, they don't compute grooves
 (pull complexity down). Odd cases (polymeter, clock dividers, locks, resets) belong in
@@ -45,7 +48,8 @@ the engine, not in callers.
   the grooves on purpose re-records `tests/GoldenTests.cpp` and says so in the commit.
 - **Comments say why** (the musical intent), not what. Musical names (`fill`, `lane`,
   `accent`), not `val2`.
-- **Android**: new `.cpp` files must also be added to `android/Gristo.jucer`.
+- **Android**: new `.cpp` files must also be added to `android/Gristo.jucer` and
+  `android/GristoDN.jucer`.
 - **Credits**: ported code keeps its licence notice; list it in README "Credits".
 
 ## Build and check

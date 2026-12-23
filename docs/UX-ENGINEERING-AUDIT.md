@@ -154,5 +154,20 @@ Round of 18 Dec 2026, later (acoustic chord sounds):
   allocation), envelopes and beating at the control rate; 32 grand piano voices cost
   about 12 % of a core.
 
+Round of 23 Dec 2026 (Gristo DN, the Digitone edition):
+
+- UX 9 / 10 (disclosure): a second editor for one job, not a mode of the first. One
+  screen, nothing that needs a page switch; every part is a row with the four things
+  you change live (on, mute, its one knob, its track).
+- UX 6 (status): the MIDI output is named at the top, red when there is none, green
+  when it is a Digitone; Setup lists what to set on the Digitone, with the channels as
+  they are.
+- Engineering: one processor with an `Edition` (the same parameter ids, only the
+  defaults differ), a second CMake target and `.jucer` with `GRISTO_DIGITONE`. Clock
+  and lane CCs come from `writeHardwareMidi` on the audio thread (no allocation),
+  counting on from the last pulse sent so none is doubled on a block boundary; tests
+  pin 24 pulses a beat to the sample, Start / Stop, CCs only on change, the defaults
+  and a silent kit.
+
 Still open: the tablet layout (5), juxtaposing two patterns side by side (UX 14), host
 sync status at a glance (UX 6), splitting `paint` and `resized` by page.

@@ -11,8 +11,11 @@
 class GristoProcessor : public juce::AudioProcessor, private juce::AudioProcessorValueTreeState::Listener, private juce::Timer
 {
 public:
-    GristoProcessor();
+    explicit GristoProcessor(gristo::params::Edition edition = gristo::params::Edition::Full);
     ~GristoProcessor() override;
+    // The full Gristo, or the Digitone edition: MIDI only, with its own one-screen editor.
+    const gristo::params::Edition edition;
+    bool isDigitoneEdition() const { return edition == gristo::params::Edition::Digitone; }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -246,7 +249,15 @@ private:
         bool padRecord = false, padRepeat = false;
         double padRateSteps = 1.0;
         float kitGain = 0.7f, freeTempo = 95.0f;
+        // To hardware: MIDI clock and transport, and each lane as a CC (0 = off).
+        bool clockOut = false;
+        int laneCc[gristo::kNumModLanes] {}, laneCcChannel[gristo::kNumModLanes] {};
     };
+    // Clock, Start / Stop and the lanes' CCs for this block, ahead of the notes.
+    void writeHardwareMidi(const gristo::BlockInfo& block, juce::MidiBuffer& midi);
+    bool hardwareWasPlaying_ = false;
+    std::array<int, gristo::kNumModLanes> sentCc_ {}; // the last value sent per lane, -1 = none yet
+    std::int64_t nextClockTick_ = 0, nextCcStep_ = 0; // the next clock pulse and lane step to send
     void parameterChanged(const juce::String& id, float value) override;
     void refreshSettings();
     // Lanes and macros routed to parameters the engine has no target for: their

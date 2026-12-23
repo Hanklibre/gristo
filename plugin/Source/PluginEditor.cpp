@@ -1227,7 +1227,13 @@ void GristoView::timerCallback()
     if (juce::JUCEApplicationBase::isStandaloneApp() && ++latencyTicks_ % 30 == 0)
         if (auto* holder = juce::StandalonePluginHolder::getInstance())
             if (auto* device = holder->deviceManager.getCurrentAudioDevice())
+            {
                 processor_.deviceLatencySeconds.store(device->getOutputLatencyInSamples() / std::max(1.0, device->getCurrentSampleRate()));
+                // With its background thread running, the MIDI output sends each message at
+                // its place in the block (about a millisecond) instead of all at once.
+                if (auto* out = holder->deviceManager.getDefaultMidiOutput(); out != nullptr && !out->isBackgroundThreadRunning())
+                    out->startBackgroundThread();
+            }
     for (int s = 0; s < gristo::sound::kNumSynths; ++s)
         updateToneLabels(s);
     gristo::EngineParams params = p::readEngineParams(processor_.state, processor_.modPoints, &processor_.stepEdits, &processor_.circleSteps, &processor_.playedSteps);
@@ -3002,7 +3008,7 @@ class SettingsOverlay : public juce::Component
 {
 public:
     SettingsOverlay(juce::AudioDeviceManager& manager, std::function<void()> onDone)
-        : selector_(manager, 0, 0, 1, 2, true, false, true, false), done_("Done")
+        : selector_(manager, 0, 0, 1, 2, true, true, true, false), done_("Done")
     {
         addAndMakeVisible(selector_);
         addAndMakeVisible(done_);

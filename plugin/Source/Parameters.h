@@ -287,6 +287,12 @@ constexpr int kLegacyProgressionSlots = 8; // the first eight slots sit where th
 inline const int kChordPushSteps[] = { 0, 1, 2, 4, -1, -2, -4 }; // On the 1, early 1/16, 1/8, 1/4, late 1/16, 1/8, 1/4
 inline const int kRestrikeSteps[] = { 0, 2, 3, 4, 6, 8, 16 }; // off, 1/8, dotted 1/8, 1/4, dotted 1/4, 1/2, 1 bar
 
+// MIDI out to hardware: clock and transport, and the lanes as CCs (per lane: the CC
+// number, 0 = off, and its channel).
+inline const juce::String clockOut = "clkOut";
+inline const juce::String laneCc = "laneCc";
+inline const juce::String laneCcChannel = "laneCcCh";
+
 // Beads-style random modulation amounts
 inline const juce::String mapRandom = "mapRnd";
 inline const juce::String shuffleRandom = "shuffleRnd";
@@ -329,7 +335,11 @@ inline juce::String noteDisplayName(int noteNumber)
     return juce::MidiMessage::getMidiNoteName(noteNumber, true, true, 3) + juce::String::fromUTF8(" \xc2\xb7 ") + juce::String(noteNumber);
 }
 
-juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+// Which app the parameters are for: the full Gristo, or the Digitone edition (MIDI only,
+// for an Elektron Digitone). The ids are the same, so presets move between them; only
+// the defaults differ (the routing and the built-in sound).
+enum class Edition { Full, Digitone };
+juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition = Edition::Full);
 
 // Lane and macro targets: the engine's own targets (0 .. mod::kNumTargets - 1, with
 // rings on the knobs), then every other parameter of the plugin.

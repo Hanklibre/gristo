@@ -1666,3 +1666,152 @@ TEST("plugin: the on-screen pads play like MIDI ones")
     heard = playWithInput(*proc, 8 * 256, 4, {});
     CHECK(countNote(heard, kickOut) == 1);
 }
+
+namespace {
+
+struct HardwareOut
+{
+    int clocks = 0, starts = 0, stops = 0, continues = 0, positions = 0;
+    std::vector<juce::MidiMessage> ccs;
+    std::set<int> noteChannels;
+    std::vector<int> clockSamples; // absolute sample of each clock pulse
+};
+
+void collectHardware(GristoProcessor& proc, int blocks, HardwareOut& out, juce::int64& sample, int blockSize = 256)
+{
+    juce::AudioBuffer<float> buffer(2, blockSize);
+    for (int b = 0; b < blocks; ++b, sample += blockSize)
+    {
+        juce::MidiBuffer midi;
+        proc.processBlock(buffer, midi);
+        for (const auto meta : midi)
+        {
+            const auto m = meta.getMessage();
+            if (m.isMidiClock())
+            {
+                ++out.clocks;
+                out.clockSamples.push_back(static_cast<int>(sample + meta.samplePosition));
+            }
+            out.starts += m.isMidiStart() ? 1 : 0;
+            out.stops += m.isMidiStop() ? 1 : 0;
+            out.continues += m.isMidiContinue() ? 1 : 0;
+            out.positions += m.isSongPositionPointer() ? 1 : 0;
+            if (m.isController())
+                out.ccs.push_back(m);
+            if (m.isNoteOn())
+                out.noteChannels.insert(m.getChannel());
+        }
+    }
+}
+
+} // namespace
+
+TEST("plugin: the Digitone edition sends MIDI only, on a channel per track, with defaults for it")
+{
+    GristoProcessor dn(p::Edition::Digitone);
+    for (int v = 0; v < gristo::kNumVoices; ++v)
+    {
+        CHECK(juce::roundToInt(getParam(dn, p::voiceId(p::voiceChannel, v))) == v + 1);
+        CHECK(juce::roundToInt(getParam(dn, p::voiceId(p::note, v))) == 60);
+    }
+    for (int a = 0; a < gristo::kNumArps; ++a)
+        CHECK(juce::roundToInt(getParam(dn, p::laneId(p::arpChannel, a))) == gristo::kNumVoices + 1 + a);
+    CHECK(juce::roundToInt(getParam(dn, p::chordChannel)) == gristo::kNumVoices + gristo::kNumArps + 1);
+    CHECK(getParam(dn, p::clockOut) > 0.5f);
+    CHECK(getParam(dn, p::kitOn) < 0.5f);
+    // The same parameter ids as the full edition: presets and projects travel between them.
+    GristoProcessor full;
+    CHECK(full.getParameters().size() == dn.getParameters().size());
+    CHECK(getParam(full, p::clockOut) < 0.5f);
+
+    // Even switched on, the kit stays silent: the Digitone makes the sound.
+    dn.prepareToPlay(48000.0, 256);
+    setParam(dn, p::kitOn, 1.0f);
+    setParam(dn, p::freeRun, 1.0f);
+    setParam(dn, p::laneId(p::arpOn, 0), 1.0f);
+    setParam(dn, p::laneId(p::arpMode, 0), 1.0f);
+    const auto run = play(dn, 400);
+    CHECK_MSG(run.peak < 1.0e-4f, "peak " << run.peak);
+    int drumNotes = 0;
+    for (int ch = 1; ch <= gristo::kNumVoices; ++ch)
+        drumNotes += run.noteOns[static_cast<size_t>(ch)];
+    CHECK(drumNotes > 10);
+    CHECK(run.noteOns[gristo::kNumVoices + 1] > 0); // Arp 1 on track 7
+    CHECK(run.unpaired == 0);
+}
+
+TEST("plugin: MIDI clock: Start, 24 pulses a beat on their samples, once each, then Stop")
+{
+    auto proc = std::make_unique<GristoProcessor>(p::Edition::Digitone);
+    proc->prepareToPlay(48000.0, 256);
+    setParam(*proc, p::freeTempo, 120.0f);
+    HardwareOut out;
+    juce::int64 sample = 0;
+    collectHardware(*proc, 10, out, sample); // stopped: nothing
+    CHECK(out.clocks == 0 && out.starts == 0 && out.stops == 0);
+    setParam(*proc, p::freeRun, 1.0f);
+    const juce::int64 from = sample;
+    collectHardware(*proc, 750, out, sample); // 4 s at 120 bpm: 8 beats
+    CHECK(out.starts == 1 && out.continues == 0);
+    CHECK_MSG(std::abs(out.clocks - 8 * 24) <= 1, out.clocks << " clocks");
+    // Evenly spaced: 48000 * 0.5 / 24 = 1000 samples apart, to the sample.
+    int worst = 0;
+    for (size_t i = 1; i < out.clockSamples.size(); ++i)
+        worst = std::max(worst, std::abs(out.clockSamples[i] - out.clockSamples[i - 1] - 1000));
+    CHECK_MSG(worst <= 1, "clock jitter " << worst << " samples");
+    CHECK(out.clockSamples.front() - from < 2);
+    setParam(*proc, p::freeRun, 0.0f);
+    collectHardware(*proc, 4, out, sample);
+    CHECK(out.stops == 1);
+    const int clocksAtStop = out.clocks;
+    collectHardware(*proc, 20, out, sample);
+    CHECK(out.clocks == clocksAtStop);
+
+    // Switched off: no clock, no transport.
+    setParam(*proc, p::clockOut, 0.0f);
+    setParam(*proc, p::freeRun, 1.0f);
+    HardwareOut off;
+    collectHardware(*proc, 100, off, sample);
+    CHECK(off.clocks == 0 && off.starts == 0 && off.positions == 0);
+}
+
+TEST("plugin: a lane with a CC number sends its curve on its channel, only when it changes")
+{
+    auto proc = std::make_unique<GristoProcessor>(p::Edition::Digitone);
+    proc->prepareToPlay(48000.0, 256);
+    setParam(*proc, p::freeTempo, 120.0f);
+    // Lane 1: a ramp over a bar, 16 steps; lane 2: flat; lane 3 has no CC.
+    for (int k = 0; k < gristo::kMaxModPoints; ++k)
+    {
+        p::lanePoint(proc->modPoints, 0, k).store(static_cast<float>(k % 16) / 15.0f);
+        p::lanePoint(proc->modPoints, 1, k).store(0.5f);
+        p::lanePoint(proc->modPoints, 2, k).store(static_cast<float>(k % 2));
+    }
+    setParam(*proc, p::laneId(p::laneCc, 0), 74.0f);
+    setParam(*proc, p::laneId(p::laneCcChannel, 0), 3.0f);
+    setParam(*proc, p::laneId(p::laneCc, 1), 20.0f);
+    setParam(*proc, p::freeRun, 1.0f);
+    HardwareOut out;
+    juce::int64 sample = 0;
+    collectHardware(*proc, 375, out, sample); // one bar at 120 bpm
+    int ramp = 0, flat = 0, other = 0, lastValue = -1;
+    bool rising = true;
+    for (const auto& m : out.ccs)
+    {
+        if (m.getControllerNumber() == 74 && m.getChannel() == 3)
+        {
+            ++ramp;
+            rising = rising && m.getControllerValue() > lastValue;
+            lastValue = m.getControllerValue();
+        }
+        else if (m.getControllerNumber() == 20 && m.getChannel() == 1)
+            ++flat;
+        else
+            ++other;
+    }
+    CHECK_MSG(ramp >= 15 && ramp <= 16, ramp << " ramp CCs");
+    CHECK(rising);
+    CHECK(lastValue == 127);
+    CHECK_MSG(flat == 1, flat << " flat CCs"); // sent once, at the start
+    CHECK(other == 0);
+}

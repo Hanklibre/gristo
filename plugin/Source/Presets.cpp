@@ -13,7 +13,8 @@ constexpr juce::int64 kMaxPresetBytes = 1 << 20;
 
 // Each id is matched without its trailing index (note0..note5 -> note).
 const char* const kRoutingBases[] = { "note", "chan", "arpChan", "arpShift", "chChan", "chShift", "kitOn", "kitGain", "freeRun", "freeTempo", "partSolo", "sepOuts",
-                                      "padRec", "padRpt", "padChan", "padNote" }; // the pads: your setup, not the music
+                                      "padRec", "padRpt", "padChan", "padNote", // the pads: your setup, not the music
+                                      "clkOut", "laneCc", "laneCcCh" };          // and what goes to the hardware
 
 // Presets from an older format would load with scrambled settings: they're refused.
 bool isCurrentPreset(const juce::XmlElement* xml)

@@ -81,6 +81,37 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
   arps), the arps on channels 1, 2 and 4 (3 is the chords) with an Out Shift each, plus the built-in
   sounds, so it makes sound straight away.
 
+### Gristo DN: an edition for sequencing an Elektron Digitone
+
+A second app, **Gristo DN**, built from the same code: no sounds of its own, one screen
+sized for a tablet, and everything going out as MIDI to a Digitone (or any synth with a
+track per MIDI channel). It is a standalone app (`Gristo DN.exe` in the Windows
+download, `GristoDN-Android-apk` for Android). Presets move freely between it and
+Gristo.
+
+* **One screen:** Play and tempo, the presets, Undo / Mutate / Dice and the eight scenes
+  along the top; the groove map with Chaos, Variation and Shuffle; the ten parts as
+  Digitone tracks (each with On / Follow for the arps, Mute, one knob: Fill, Notes or
+  Chance, and its track); the chord map; the drum pattern and the four lanes.
+* **Tracks:** the six drums play tracks 1-6, the arps 7-9, the chords track 10, each
+  drum on C4 (the track plays its own sound at its own pitch). Change a track with its
+  - / + .
+* **Clock:** Play sends Start, the MIDI clock (24 pulses a beat, each on its sample) and
+  Stop, so the Digitone's own sequencer, LFOs and delays follow. Clock can be switched
+  off. In a host, starting mid-song sends the song position and Continue.
+* **Lanes as CCs:** give a lane a CC number and channel, and it sends its curve, step
+  by step, only when the value changes. The Digitone's CC numbers are in the MIDI
+  appendix of its manual.
+* **Setup** picks the MIDI output and lists the Digitone settings: USB CONFIG to USB
+  MIDI, clock and transport receive on, and each track's channel. A green dot shows a
+  connected Digitone.
+* **On an Android tablet:** a USB-C to USB-C cable is enough; the tablet is the USB host
+  and the Digitone appears as a MIDI output. The app needs audio running to keep time,
+  but plays nothing.
+* Also in Gristo itself: the settings now offer a MIDI output, MIDI out is sent
+  timestamped (about a millisecond, not a whole buffer), and the clock and lane CCs
+  are there too (off by default).
+
 ### Pianos, harp, guitar and clavinet that answer the touch
 
 * **Six new chord sounds** in a new **Acoustic** group of the sound menu (with Nylon

@@ -46,6 +46,7 @@ jobs:
           codesign --force --deep --sign - "$ART/VST3/Gristo.vst3"
           codesign --force --deep --sign - "$ART/AU/Gristo.component"
           codesign --force --deep --sign - "$ART/Standalone/Gristo.app"
+          codesign --force --deep --sign - "build/plugin/GristoDN_artefacts/Release/Standalone/Gristo DN.app"
 
       - name: Validate with pluginval
         shell: bash
@@ -77,6 +78,11 @@ jobs:
           if [ -d "$ART/Standalone/Gristo.app" ]; then cp -R "$ART/Standalone/Gristo.app" dist/; fi
           if [ -f "$ART/Standalone/Gristo.exe" ]; then cp "$ART/Standalone/Gristo.exe" dist/; fi
           if [ -f "$ART/Standalone/Gristo" ]; then cp "$ART/Standalone/Gristo" dist/; fi
+          # The Digitone edition (a standalone app only).
+          DN=build/plugin/GristoDN_artefacts/Release/Standalone
+          if [ -f "$DN/Gristo DN.exe" ]; then cp "$DN/Gristo DN.exe" dist/; fi
+          if [ -d "$DN/Gristo DN.app" ]; then cp -R "$DN/Gristo DN.app" dist/; fi
+          if [ -f "$DN/Gristo DN" ]; then cp "$DN/Gristo DN" dist/; fi
           cp README.md dist/
 
       - uses: actions/upload-artifact@v4
@@ -88,8 +94,16 @@ jobs:
   android:
     # Android app (standalone). JUCE's CMake API doesn't target Android, so Projucer
     # generates an Android Studio project from android/Gristo.jucer, built with Gradle.
-    name: Android
+    # The Digitone edition (android/GristoDN.jucer) builds alongside, in its own job:
+    # the two projects share the generated JuceLibraryCode folder.
+    name: Android ${{ matrix.app }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: Gristo, folder: Android, artifact: Gristo-Android-apk }
+          - { app: GristoDN, folder: AndroidDN, artifact: GristoDN-Android-apk }
     steps:
       - uses: actions/checkout@v4
 
@@ -116,11 +130,11 @@ jobs:
 
       - name: Generate the Android Studio project
         shell: bash
-        run: xvfb-run -a android/JUCE/Projucer --resave android/Gristo.jucer
+        run: xvfb-run -a android/JUCE/Projucer --resave android/${{ matrix.app }}.jucer
 
       - name: Build the APK
         shell: bash
-        working-directory: android/Builds/Android
+        working-directory: android/Builds/${{ matrix.folder }}
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
@@ -130,11 +144,11 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          cp android/Builds/Android/app/build/outputs/apk/release_/release/*.apk dist/Gristo.apk
+          cp android/Builds/${{ matrix.folder }}/app/build/outputs/apk/release_/release/*.apk dist/${{ matrix.app }}.apk
           cp README.md dist/
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Gristo-Android-apk
+          name: ${{ matrix.artifact }}
           path: dist/
           retention-days: 30

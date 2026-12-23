@@ -223,9 +223,12 @@ std::unique_ptr<juce::AudioParameterBool> boolParam(const juce::String& id, cons
 
 } // namespace
 
-juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
+juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition)
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
+    // The Digitone edition: each part on its own Digitone track (drums 1-6, arps 7-9, the
+    // chords 10), every note at its played pitch (C4 is a track's own pitch), no built-in sound.
+    const bool digitone = edition == Edition::Digitone;
     const PatternParams pattern;
     const DynamicsParams dyn;
 
@@ -288,7 +291,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                                       return t.getIntValue();
                                   });
         layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID { voiceId(note, v), kVersion },
-                                                             name + " Note", 0, 127, kDefaultNotes[v], noteAttributes));
+                                                             name + " Note", 0, 127, digitone ? 60 : kDefaultNotes[v], noteAttributes));
     }
     layout.add(boolParam(linear, "Linear", false));
 
@@ -319,7 +322,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     layout.add(floatParam(noteLength, "Note Length", { 0.02f, 1.0f }, 0.125f, "beats"));
     for (int v = 0; v < kNumVoices; ++v)
         layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID { voiceId(voiceChannel, v), kVersion },
-                                                             juce::String(voiceName(v)) + " MIDI Channel", 1, 16, 10));
+                                                             juce::String(voiceName(v)) + " MIDI Channel", 1, 16, digitone ? v + 1 : 10));
 
     // Arps
     juce::StringArray orders, scales;
@@ -341,7 +344,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                                                                 juce::StringArray { "1 bar", "2 bars", "4 bars", "8 bars", "16 bars" }, 2));
         layout.add(std::make_unique<juce::AudioParameterChoice>(id(arpDivide), name + " Step On",
                                                                 juce::StringArray { "Every hit", "Every 2nd hit", "Every 3rd hit", "Every 4th hit", "Every 6th hit", "Every 8th hit" }, 0));
-        layout.add(std::make_unique<juce::AudioParameterInt>(id(arpChannel), name + " MIDI Channel", 1, 16, a < 2 ? a + 1 : a + 2)); // 3 = chords
+        layout.add(std::make_unique<juce::AudioParameterInt>(id(arpChannel), name + " MIDI Channel", 1, 16, digitone ? kNumVoices + 1 + a : a < 2 ? a + 1 : a + 2)); // 3 = chords
         layout.add(std::make_unique<juce::AudioParameterBool>(id(arpLatch), name + " Latch", true));
         layout.add(std::make_unique<juce::AudioParameterChoice>(id(arpOrder), name + " Order", orders, 0));
         layout.add(std::make_unique<juce::AudioParameterInt>(id(arpOctaves), name + " Octaves", 1, 4, 1));
@@ -360,7 +363,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         layout.add(percentParam(laneId(arpProbabilityRandom, a), name + " Probability Random", 0.0f));
         layout.add(std::make_unique<juce::AudioParameterBool>(id(arpFollow), name + " Follow Chords", false));
         layout.add(std::make_unique<juce::AudioParameterInt>(
-            id(arpShift), name + " Out Shift", -60, 60, a == 1 ? 36 : 0, // arp 3 (from C4) sits between arps 1 and 2
+            id(arpShift), name + " Out Shift", -60, 60, digitone ? 0 : a == 1 ? 36 : 0, // arp 3 (from C4) sits between arps 1 and 2
             juce::AudioParameterIntAttributes().withStringFromValueFunction(
                 [](int v, int) { return (v > 0 ? "+" : "") + juce::String(v) + " st"; })));
     }
@@ -369,7 +372,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         layout.add(boolParam(voiceId(partMute, part), juce::String(partName(part)) + " Mute", false));
         layout.add(boolParam(voiceId(partSolo, part), juce::String(partName(part)) + " Solo", false));
     }
-    layout.add(boolParam(kitOn, "Sound On", true));
+    layout.add(boolParam(kitOn, "Sound On", !digitone));
     layout.add(boolParam(separateOuts, "Separate Outputs", false));
     layout.add(floatParam(kitGain, "Sound Level", { 0.0f, 1.0f }, 0.7f));
 
@@ -445,9 +448,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
             layout.add(std::make_unique<juce::AudioParameterChoice>(pid(chordStrumDir), "Chord Strum Direction", juce::StringArray { "Strum up", "Strum down", "Up and down" }, 0));
             layout.add(std::make_unique<juce::AudioParameterInt>(pid(chordVelMin), "Chord Velocity Min", 1, 127, 50));
             layout.add(std::make_unique<juce::AudioParameterInt>(pid(chordVelMax), "Chord Velocity Max", 1, 127, 100));
-            layout.add(std::make_unique<juce::AudioParameterInt>(pid(chordChannel), "Chord MIDI Channel", 1, 16, 3));
+            layout.add(std::make_unique<juce::AudioParameterInt>(pid(chordChannel), "Chord MIDI Channel", 1, 16, digitone ? kNumVoices + kNumArps + 1 : 3));
             layout.add(std::make_unique<juce::AudioParameterInt>(
-                pid(chordShift), "Chord Out Shift", -60, 60, -36,
+                pid(chordShift), "Chord Out Shift", -60, 60, digitone ? 0 : -36,
                 juce::AudioParameterIntAttributes().withStringFromValueFunction(
                     [](int v, int) { return (v > 0 ? "+" : "") + juce::String(v) + " st"; })));
         }
@@ -715,6 +718,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         layout.add(percentParam(voiceId(drumLayerLevel, v), name + " Layer Level", 0.5f));
         layout.add(floatParam(voiceId(drumLayerTune, v), name + " Layer Tune", { -24.0f, 24.0f, 0.1f }, 0.0f, "st", 1));
         layout.add(percentParam(voiceId(drumLayerDecay, v), name + " Layer Decay", 0.5f));
+    }
+    // MIDI clock out and the lanes as CCs, last
+    layout.add(boolParam(clockOut, "Send MIDI Clock", digitone));
+    for (int lane = 0; lane < kNumModLanes; ++lane)
+    {
+        const juce::String name = "Lane " + juce::String(lane + 1);
+        layout.add(std::make_unique<juce::AudioParameterInt>(
+            juce::ParameterID { laneId(laneCc, lane), kVersion }, name + " CC", 0, 127, 0,
+            juce::AudioParameterIntAttributes().withStringFromValueFunction([](int v, int) { return v == 0 ? juce::String("Off") : "CC " + juce::String(v); })));
+        layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID { laneId(laneCcChannel, lane), kVersion }, name + " CC Channel", 1, 16,
+                                                             digitone ? 1 : 10));
     }
     return layout;
 }
@@ -1134,7 +1148,7 @@ void registerParameterTargets(const juce::AudioProcessor& processor)
     std::call_once(once, [&processor] {
     auto& table = targetTable();
     static const char* const excluded[] = { "modTgt", "modAmt", "macTgt", "macAmt", "lfoTgt", "lfoAmt", "note", "chan", "arpChan", "arpShift", "chChan", "chShift",
-                                            "kitOn", "freeRun", "partSolo", "sepOuts", "chLoop", "chFrozen" };
+                                            "kitOn", "freeRun", "partSolo", "sepOuts", "chLoop", "chFrozen", "clkOut", "laneCc", "laneCcCh" };
     for (auto* param : processor.getParameters())
         if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(param))
         {

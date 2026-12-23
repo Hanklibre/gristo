@@ -3,6 +3,7 @@
 #include <map>
 
 #include "PluginEditor.h"
+#include "DigitoneEditor.h"
 
 #include <tuple>
 
@@ -15,7 +16,7 @@ constexpr int kAuditionId = 4096; // audition notes: ids apart from the MIDI not
 constexpr int kStateVersion = 3; // 3: harmony map instead of chord slots, big knobs
 } // namespace
 
-GristoProcessor::GristoProcessor()
+GristoProcessor::GristoProcessor(gristo::params::Edition editionToUse)
     // Main mix, then one optional stereo output per part (see Separate Outputs).
     : AudioProcessor(BusesProperties()
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
@@ -28,8 +29,10 @@ GristoProcessor::GristoProcessor()
                          .withOutput("Beads", juce::AudioChannelSet::stereo(), false)
                          .withOutput("Rings", juce::AudioChannelSet::stereo(), false)
                          .withOutput("Delay", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "GRISTO", p::createLayout())
+      edition(editionToUse),
+      state(*this, nullptr, "GRISTO", p::createLayout(editionToUse))
 {
+    sentCc_.fill(-1);
     for (auto& e : circleSteps)
         e.store(0);
     for (auto& e : playedSteps)
@@ -90,7 +93,15 @@ void GristoProcessor::refreshSettings()
             c.shifts[a] = static_cast<int>(value(p::laneId(p::arpShift, a)));
             c.latch[a] = value(p::laneId(p::arpLatch, a)) > 0.5f;
         }
-        c.kitOn = value(p::kitOn) > 0.5f;
+        // The Digitone edition has no sound of its own: a preset from the full Gristo
+        // that switches it on changes nothing.
+        c.kitOn = value(p::kitOn) > 0.5f && !isDigitoneEdition();
+        c.clockOut = value(p::clockOut) > 0.5f;
+        for (int lane = 0; lane < gristo::kNumModLanes; ++lane)
+        {
+            c.laneCc[lane] = static_cast<int>(value(p::laneId(p::laneCc, lane)));
+            c.laneCcChannel[lane] = juce::jlimit(1, 16, static_cast<int>(value(p::laneId(p::laneCcChannel, lane))));
+        }
         c.separateOuts = value(p::separateOuts) > 0.5f;
         c.kitGain = value(p::kitGain);
         c.freeRun = value(p::freeRun) > 0.5f;
@@ -352,6 +363,8 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     engine_.process(block, events_);
     playPads(block, block.bpm / (60.0 * sampleRate_));
 
+    writeHardwareMidi(block, midi);
+
     const int* notes = settings_.notes;
     const int* channels = settings_.channels;
     const int* shifts = settings_.shifts;
@@ -608,6 +621,85 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     }
 }
 
+void GristoProcessor::writeHardwareMidi(const gristo::BlockInfo& block, juce::MidiBuffer& midi)
+{
+    const auto& c = settings_;
+    const bool started = block.playing && !hardwareWasPlaying_;
+    const bool stopped = !block.playing && hardwareWasPlaying_;
+    hardwareWasPlaying_ = block.playing;
+    if (c.clockOut)
+    {
+        if (stopped)
+            midi.addEvent(juce::MidiMessage::midiStop(), 0);
+        if (started)
+        {
+            // From the top: Start. From elsewhere (a host's loop or locate): the song
+            // position first (in 16ths), then Continue, so the hardware picks up in step.
+            const auto sixteenths = static_cast<int>(std::floor(block.ppqStart * 4.0 + 1.0e-9));
+            if (sixteenths <= 0)
+                midi.addEvent(juce::MidiMessage::midiStart(), 0);
+            else
+            {
+                midi.addEvent(juce::MidiMessage::songPositionPointer(sixteenths), 0);
+                midi.addEvent(juce::MidiMessage::midiContinue(), 0);
+            }
+        }
+    }
+    if (!block.playing || block.bpm <= 0.0)
+        return;
+    const double beatsPerSample = block.bpm / (60.0 * block.sampleRate);
+    const double ppqEnd = block.ppqStart + block.numSamples * beatsPerSample;
+    auto sampleAt = [&](double ppq) { return juce::jlimit(0, block.numSamples - 1, static_cast<int>(std::ceil((ppq - block.ppqStart) / beatsPerSample - 1.0e-6))); };
+    // A pulse or step that falls on a block boundary belongs to the block it starts;
+    // counting on from the last one sent keeps rounding in the playhead from sending
+    // it twice. A jump (a host's loop or locate) starts the count again.
+    constexpr double kEps = 1.0e-6;
+    auto firstFrom = [&](double perBeat) { return static_cast<std::int64_t>(std::ceil(block.ppqStart * perBeat - kEps)); };
+    auto resync = [&](std::int64_t& next, std::int64_t first) {
+        if (started || next < first - 1 || next > first + 1)
+            next = first;
+    };
+    resync(nextClockTick_, firstFrom(24.0));
+    // 24 pulses a quarter note, each on the sample it falls on.
+    for (; static_cast<double>(nextClockTick_) / 24.0 < ppqEnd - kEps; ++nextClockTick_)
+        if (c.clockOut)
+            midi.addEvent(juce::MidiMessage::midiClock(), sampleAt(static_cast<double>(nextClockTick_) / 24.0));
+
+    // The lanes as CCs: each step's value, sent when it changes (and again on Start, so
+    // the hardware begins where the lane is).
+    const double stepsPerBeat = static_cast<double>(gristo::kStepsPerBeat);
+    const auto firstStep = firstFrom(stepsPerBeat);
+    const bool jumped = !started && (nextCcStep_ < firstStep - 1 || nextCcStep_ > firstStep + 1);
+    resync(nextCcStep_, firstStep);
+    bool anyCc = false;
+    for (int lane = 0; lane < gristo::kNumModLanes; ++lane)
+        anyCc = anyCc || c.laneCc[lane] > 0;
+    if (!anyCc)
+    {
+        for (; static_cast<double>(nextCcStep_) / stepsPerBeat < ppqEnd - kEps; ++nextCcStep_) {}
+        return;
+    }
+    if (started || jumped)
+        sentCc_.fill(-1);
+    auto sendStep = [&](std::int64_t step, int at) {
+        for (int lane = 0; lane < gristo::kNumModLanes; ++lane)
+        {
+            if (c.laneCc[lane] <= 0)
+                continue;
+            const float v = c.engine.modulation.lanes[static_cast<size_t>(lane)].valueAt(step);
+            const int value = juce::jlimit(0, 127, juce::roundToInt(v * 127.0f));
+            if (value == sentCc_[static_cast<size_t>(lane)])
+                continue;
+            sentCc_[static_cast<size_t>(lane)] = value;
+            midi.addEvent(juce::MidiMessage::controllerEvent(c.laneCcChannel[lane], c.laneCc[lane], value), at);
+        }
+    };
+    if (started || jumped) // mid-step: the step it starts in, at once
+        sendStep(static_cast<std::int64_t>(std::floor(block.ppqStart * stepsPerBeat + kEps)), 0);
+    for (; static_cast<double>(nextCcStep_) / stepsPerBeat < ppqEnd - kEps; ++nextCcStep_)
+        sendStep(nextCcStep_, sampleAt(static_cast<double>(nextCcStep_) / stepsPerBeat));
+}
+
 int GristoProcessor::chordKeyIndex(int note)
 {
     // The white keys from C1 (36) up: one per chord slot.
@@ -715,6 +807,8 @@ void GristoProcessor::handleMidiInput(const juce::MidiBuffer& midi)
 
 juce::AudioProcessorEditor* GristoProcessor::createEditor()
 {
+    if (isDigitoneEdition())
+        return new DigitoneEditor(*this);
     return new GristoEditor(*this);
 }
 
@@ -2211,5 +2305,9 @@ void GristoProcessor::catchHarmony()
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
+#if GRISTO_DIGITONE
+    return new GristoProcessor(gristo::params::Edition::Digitone);
+#else
     return new GristoProcessor();
+#endif
 }
