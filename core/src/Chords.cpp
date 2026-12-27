@@ -33,8 +33,17 @@ Seventh seventhOf(const ChordParams& p, int column)
     return fifthsOf(chainIndex(p, column)) >= 1 ? Seventh::Dominant : Seventh::Major;
 }
 
+// The one minor chord of the map that the key itself has diminished (ii in minor, vii in major).
+bool isDiminishedDegree(const ChordParams& p, int column) { return chainIndex(p, column) == 3; }
+
 std::vector<int> intervals(const ChordParams& p, HarmonyCell cell)
 {
+    if (cell.row == kTensionRow)
+    {
+        if (!Chords::isMinorChord(p, cell.column))
+            return { 0, 3, 7 };
+        return isDiminishedDegree(p, cell.column) ? std::vector<int> { 0, 3, 6, 10 } : std::vector<int> { 0, 4, 7, 10 };
+    }
     const Seventh seventh = seventhOf(p, cell.column);
     const int third = seventh == Seventh::Minor ? 3 : 4;
     const int seven = seventh == Seventh::Major ? 11 : 10;
@@ -82,9 +91,11 @@ std::int64_t Chords::phraseAt(const ChordParams& p, std::int64_t step) { return 
 
 HarmonyCell Chords::cellFromCode(int code)
 {
+    if (code == kLastTensionCode)
+        return { kHalfColumns, kTensionRow };
     HarmonyCell cell;
     cell.column = std::clamp(code / 8 - kHalfColumns, -kHalfColumns, kHalfColumns);
-    cell.row = std::clamp(code % 8, 0, kHarmonyRows - 1);
+    cell.row = std::clamp(code % 8, 0, kMapRows - 1);
     return cell;
 }
 
@@ -296,6 +307,7 @@ Chord Chords::build(const ChordParams& p, HarmonyCell cell)
         return out;
     };
     const int third = iv.size() > 1 ? iv[1] : 4;              // 3, 4 or (sus) 5
+    const int fifth = std::find(iv.begin(), iv.end(), 6) != iv.end() ? 6 : 7; // half-diminished: flat
     const bool hasSeventh = std::find(iv.begin(), iv.end(), 10) != iv.end() || std::find(iv.begin(), iv.end(), 11) != iv.end();
     const int seventh = std::find(iv.begin(), iv.end(), 11) != iv.end() ? 11 : 10;
 
@@ -345,7 +357,7 @@ Chord Chords::build(const ChordParams& p, HarmonyCell cell)
         case ChordVoicing::Shell:
         {
             // Root below, then third and seventh (the fifth for a triad), and the top colour.
-            std::vector<int> shell = pitchesOf({ third, hasSeventh ? seventh : 7 });
+            std::vector<int> shell = pitchesOf({ third, hasSeventh ? seventh : fifth });
             if (iv.back() > 11)
                 shell.push_back(root + iv.back());
             notes = withBass(smooth(shell), { root - 12 });
@@ -356,15 +368,15 @@ Chord Chords::build(const ChordParams& p, HarmonyCell cell)
             // Root and fifth underneath, the colour notes above (root on top if nothing else).
             std::vector<int> colour;
             for (int i : iv)
-                if (i != 0 && i != 7)
+                if (i != 0 && i != fifth)
                     colour.push_back(root + i);
             if (colour.size() < 2)
                 colour.push_back(root + 12);
             const std::vector<int> upper = smooth(colour);
             int bass = root - 12;
-            while (bass + 7 >= upper.front())
+            while (bass + fifth >= upper.front())
                 bass -= 12;
-            notes = withBass(upper, { bass, bass + 7 });
+            notes = withBass(upper, { bass, bass + fifth });
             break;
         }
     }
@@ -401,6 +413,8 @@ std::string Chords::name(const ChordParams& p, HarmonyCell cell)
     const Seventh seventh = seventhOf(p, cell.column);
     std::string name = pitchClassName(rootPitchClass(p, cell.column));
     const bool minor = seventh == Seventh::Minor;
+    if (cell.row == kTensionRow)
+        return name + (!minor ? "m" : isDiminishedDegree(p, cell.column) ? "m7b5" : "7");
     switch (std::clamp(cell.row, 0, kHarmonyRows - 1))
     {
         case 0: return name + (minor ? "m" : "");

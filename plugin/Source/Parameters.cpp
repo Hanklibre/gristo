@@ -582,7 +582,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { chordPush, kVersion }, "Chord Push",
         juce::StringArray { "Change on the 1", "Early 1/16", "Early 1/8", "Early 1/4", "Late 1/16", "Late 1/8", "Late 1/4" }, 0));
     // The Digitone edition is for sequencing chords, not for letting them wander: it starts
-    // on a progression to change (vi IV I V: Am F C G in A minor).
+    // on a progression to change (i VI III VII: Am F C G in A minor).
     static constexpr int startColumns[] = { 0, -1, 1, 3 };
     for (int slot = 0; slot < kLegacyProgressionSlots; ++slot)
         layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID { laneId(chordProgression, slot), kVersion },

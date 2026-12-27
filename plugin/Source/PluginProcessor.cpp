@@ -628,7 +628,7 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     displayPlaying.store(block.playing);
     {
         const auto pos = engine_.chordPositionAt(static_cast<std::int64_t>(std::floor(block.ppqStart * gristo::kStepsPerBeat)));
-        displayChordCell.store(block.playing && pos.valid ? (pos.cell.column + 5) * 8 + pos.cell.row : -1);
+        displayChordCell.store(block.playing && pos.valid ? gristo::cellCode(pos.cell.column, pos.cell.row) : -1);
         displayProgressionSlot.store(block.playing && settings_.engine.chords.mode == gristo::HarmonyMode::Progression
                                          ? gristo::Chords::progressionSlotAt(settings_.engine.chords,
                                                                              static_cast<std::int64_t>(std::floor(block.ppqStart * gristo::kStepsPerBeat)))

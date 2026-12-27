@@ -241,6 +241,7 @@ public:
     std::function<bool(gristo::HarmonyCell)> onCellPressed;
     std::function<void()> onCellReleased;
     std::function<void(gristo::HarmonyCell)> onCellDoubleClicked;
+    int rows() const; // of the map as shown
     void setCandidate(int cellCode); // the chord last heard, marked on the map (-1 none)
     // Where a style tends to go next, per cell code (0..1): a soft ring on those chords.
     void setSuggestions(const std::vector<float>& weights);

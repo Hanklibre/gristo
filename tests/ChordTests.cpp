@@ -1001,37 +1001,92 @@ TEST("harmony: a progression finds its way back to the 1: hold to the bar, or re
     CHECK(Chords::progressionSlotAt(p, 0) == 0 && Chords::progressionSlotAt(p, 4) == 1 && Chords::progressionSlotAt(p, 8) == 0);
 }
 
-TEST("harmony: every style progression lands on the map, in every key, and suggests where to go next")
+TEST("harmony: every progression is minor, lands on the map in every key, and its tension resolves")
 {
     for (int key = 0; key < 12; ++key)
-        for (bool minor : { false, true })
+    {
+        ChordParams p = cMajor();
+        p.key = key;
+        p.minor = true;
+        for (const auto& style : chordStyles())
         {
-            ChordParams p = cMajor();
-            p.key = key;
-            p.minor = minor;
-            for (const auto& style : chordStyles())
-                for (const auto& progression : style.progressions)
+            CHECK_MSG(style.progressions.size() >= 3, style.name);
+            for (const auto& progression : style.progressions)
+            {
+                const auto cells = styleProgressionCells(p, progression);
+                CHECK_MSG(cells.size() == progression.chords.size(), style.name << ": " << progression.name << " key " << key);
+                CHECK_MSG(!style.feeling || std::string(progression.why).size() > 20, progression.name);
+                int beats = 0, minorBeats = 0;
+                for (size_t i = 0; i < cells.size(); ++i)
                 {
-                    if (progression.minorKey != minor)
-                        continue;
-                    const auto cells = styleProgressionCells(p, progression);
-                    CHECK_MSG(cells.size() == progression.chords.size(), style.name << ": " << progression.name << " key " << key);
-                    for (size_t i = 0; i < cells.size(); ++i)
+                    const HarmonyCell cell = Chords::cellFromCode(cells[i].first);
+                    const auto& chord = progression.chords[i];
+                    CHECK(floorMod(Chords::rootPitchClass(p, cell.column) - key, 12) == chord.degree);
+                    CHECK(Chords::isMinorChord(p, cell.column) == chord.minor && cell.row == chord.row);
+                    beats += chord.beats;
+                    minorBeats += chord.degree == 0 ? chord.beats : 0;
+                    // Tension goes where it leans (round the loop too).
+                    const auto& next = progression.chords[(i + 1) % cells.size()];
+                    const bool nextTense = next.row == kTensionRow;
+                    if (chord.row == kTensionRow && chord.minor)
                     {
-                        const HarmonyCell cell = Chords::cellFromCode(cells[i].first);
-                        const auto& chord = progression.chords[i];
-                        CHECK(floorMod(Chords::rootPitchClass(p, cell.column) - key, 12) == chord.degree);
-                        CHECK(Chords::isMinorChord(p, cell.column) == chord.minor);
+                        const bool ok = chord.degree == 7   ? (next.degree == 0 && next.minor) || (next.degree == 8 && !nextTense)
+                                                                  || (next.degree == 5 && next.minor) || nextTense
+                                      : chord.degree == 2   ? (next.degree == 7 && nextTense) || (next.degree == 0 && !nextTense)
+                                                            : next.degree == 5 && next.minor;
+                        CHECK_MSG(ok, style.name << ": " << progression.name << " chord " << i + 1);
                     }
                 }
+                CHECK_MSG(beats % 16 == 0, style.name << ": " << progression.name << ", " << beats << " beats"); // whole four-bar phrases
+                CHECK_MSG(progression.chords[0].degree != 3 || minorBeats > 0, progression.name); // never simply the relative major
+            }
         }
-    // ii9 in C major: the jazz style moves on to the V.
+    }
+    // The V7 goes home, in any style; and from every chord of the key there is somewhere to go.
     ChordParams p = cMajor();
-    const int ii = styleChordCell(p, { 2, true, 3, 4 });
-    const int v = styleChordCell(p, { 7, false, 3, 4 });
-    CHECK(ii >= 0 && v >= 0);
-    const auto next = styleSuggestions(p, 0, ii);
-    CHECK(next[static_cast<size_t>(v)] > 0.99f);
+    p.minor = true;
+    const int v7 = styleChordCell(p, { 7, true, kTensionRow, 4 });
+    const int i7 = styleChordCell(p, { 0, true, 2, 4 });
+    CHECK(Chords::name(p, Chords::cellFromCode(v7)) == "G7" && Chords::name(p, Chords::cellFromCode(i7)) == "Cm7");
+    for (int style = 0; style < static_cast<int>(chordStyles().size()); ++style)
+    {
+        CHECK(styleSuggestions(p, style, v7)[static_cast<size_t>(i7)] > 0.1f);
+        for (int column = -4; column <= 5; ++column)
+        {
+            const auto next = styleSuggestions(p, style, cellCode(column, 0));
+            CHECK_MSG(*std::max_element(next.begin(), next.end()) > 0.99f, "from column " << column);
+        }
+    }
+    CHECK(std::string(chordRole(p, v7).numeral) == "V7" && std::string(chordRole(p, i7).numeral) == "i");
+}
+
+TEST("harmony: the tension row plays the chords a minor key borrows, in every voicing, and fits the old numbers")
+{
+    ChordParams p = cMajor();
+    p.minor = true;
+    auto pitches = [&p](int column) {
+        std::set<int> out;
+        const Chord c = Chords::build(p, { column, kTensionRow });
+        for (int i = 0; i < c.count; ++i)
+            out.insert(c.notes[static_cast<size_t>(i)] % 12);
+        return out;
+    };
+    for (int v = 0; v < kNumChordVoicings; ++v)
+    {
+        p.voicing = static_cast<ChordVoicing>(v);
+        const auto g7 = pitches(2), dm7b5 = pitches(4), abm = pitches(-1);
+        CHECK_MSG(g7.count(11) == 1 && g7.count(10) == 0, "voicing " << v); // the leading note
+        CHECK_MSG(dm7b5.count(9) == 0 && dm7b5.count(5) == 1, "voicing " << v);
+        CHECK_MSG(abm.count(11) == 1 && abm.count(0) == 0, "voicing " << v);
+    }
+    std::set<int> codes;
+    for (int column = -5; column <= 5; ++column)
+        for (int row = 0; row < kMapRows; ++row)
+        {
+            const int code = cellCode(column, row);
+            CHECK(codes.insert(code).second && code >= 0 && code <= cellCode(5, kHarmonyRows - 1)); // the parameter's range
+            CHECK((Chords::cellFromCode(code) == HarmonyCell { column, row }));
+        }
 }
 
 TEST("harmony: bold suggestions connect but surprise; fitting the neighbours keeps common notes")

@@ -15,12 +15,19 @@ namespace gristo {
 // the flat side (darker, borrowed chords) to the left, the sharp side (brighter) to the
 // right. Rows add colour: triad, add9, 7th, 9th and 11th-type chords from bottom to top.
 //
+// Above them, for progressions only, the tension row: the same roots with the chord that
+// doesn't rest. Minor chords become the dominant seventh that pulls a fifth down (Gm ->
+// G7: the V7 a minor key borrows to get home), except the one on the scale's second note
+// (its seventh in major), half-diminished as the key has it; major chords turn minor.
+//
 // The pad sets a home cell. Wander lets the harmony walk to neighbouring cells by
 // itself, one chord at a time, and returns home at the start of every phrase. Every
 // phrase walks a different way, until one is frozen ("caught") and loops.
 
 constexpr int kHarmonyColumns = 11;
-constexpr int kHarmonyRows = 5;
+constexpr int kHarmonyRows = 5; // the colours: where home, Wander and the keys live
+constexpr int kTensionRow = kHarmonyRows;
+constexpr int kMapRows = kHarmonyRows + 1;
 constexpr int kMaxChordNotes = 6;
 constexpr int kNumChordKeys = 14; // Keys mode: two octaves of white keys
 
@@ -32,7 +39,14 @@ constexpr int kMaxProgression = 16;
 constexpr int kMaxSlotBeats = 16; // a progression slot lasts 1..16 quarter notes
 
 // A cell as one number (for parameters and the display): (column + 5) * 8 + row.
-inline int cellCode(int column, int row) { return (column + (kHarmonyColumns - 1) / 2) * 8 + row; }
+// The last column's tension chord sits in a gap instead: its own number would be past the
+// range the progression parameters were made with, and that can't change (saved scenes).
+constexpr int kLastTensionCode = 7;
+inline int cellCode(int column, int row)
+{
+    constexpr int half = (kHarmonyColumns - 1) / 2;
+    return row == kTensionRow && column == half ? kLastTensionCode : (column + half) * 8 + row;
+}
 // Close: root position. Smooth folds every chord into one octave so the notes move as
 // little as possible from chord to chord; SmoothBass adds the root underneath. The rest
 // start from the smooth chord too: Drop2 drops its second note from the top an octave;
@@ -49,7 +63,7 @@ const char* harmonyRowName(int row);        // "Triad", "Add9", ...
 struct HarmonyCell
 {
     int column = 0; // -5..5 along the chain of thirds, 0 = the tonic chord
-    int row = 0;    // 0..4
+    int row = 0;    // 0..4, or kTensionRow
     bool operator==(const HarmonyCell& o) const { return column == o.column && row == o.row; }
     bool operator!=(const HarmonyCell& o) const { return !(*this == o); }
 };

@@ -1395,7 +1395,7 @@ void LaneHandle::mouseDrag(const juce::MouseEvent&)
 namespace {
 constexpr int kHalfColumns = (gristo::kHarmonyColumns - 1) / 2;
 
-gristo::HarmonyCell decodeCell(int code) { return { code / 8 - kHalfColumns, code % 8 }; }
+gristo::HarmonyCell decodeCell(int code) { return gristo::Chords::cellFromCode(code); }
 } // namespace
 
 HarmonyPad::HarmonyPad(juce::AudioProcessorValueTreeState& state) : state_(state) {}
@@ -1447,11 +1447,17 @@ juce::String HarmonyPad::playingName() const
     return gristo::Chords::name(params_, playing_ >= 0 ? decodeCell(playing_) : gristo::Chords::homeCell(params_));
 }
 
+// The tension row only plays in progressions; home and Wander don't go there.
+int HarmonyPad::rows() const
+{
+    return params_.mode == gristo::HarmonyMode::Progression ? gristo::kMapRows : gristo::kHarmonyRows;
+}
+
 juce::Rectangle<float> HarmonyPad::cellArea(gristo::HarmonyCell cell) const
 {
     const float w = static_cast<float>(getWidth()) / gristo::kHarmonyColumns;
-    const float h = static_cast<float>(getHeight()) / gristo::kHarmonyRows;
-    return { static_cast<float>(cell.column + kHalfColumns) * w, static_cast<float>(gristo::kHarmonyRows - 1 - cell.row) * h, w, h };
+    const float h = static_cast<float>(getHeight()) / static_cast<float>(rows());
+    return { static_cast<float>(cell.column + kHalfColumns) * w, static_cast<float>(rows() - 1 - cell.row) * h, w, h };
 }
 
 void HarmonyPad::paint(juce::Graphics& g)
@@ -1462,16 +1468,18 @@ void HarmonyPad::paint(juce::Graphics& g)
     const bool on = params_.enabled;
     const bool keys = params_.mode == HarmonyMode::Keys;
     for (int column = -kHalfColumns; column <= kHalfColumns; ++column)
-        for (int row = 0; row < kHarmonyRows; ++row)
+        for (int row = 0; row < rows(); ++row)
         {
             const HarmonyCell cell { column, row };
             const auto area = cellArea(cell).reduced(1.5f);
             // Dark and cool on the flat side, warm and bright on the sharp side; richer rows glow more.
             const float t = static_cast<float>(column + kHalfColumns) / static_cast<float>(kHarmonyColumns - 1);
             juce::Colour colour = juce::Colour::fromHSV(0.68f - 0.58f * t, 0.36f, 0.24f + 0.12f * t + 0.04f * static_cast<float>(row), 1.0f);
+            if (row == kTensionRow) // the chords that don't rest: a warmer red, whatever the side
+                colour = juce::Colour::fromHSV(0.98f, 0.42f, 0.26f + 0.08f * t, 1.0f);
             if (!on)
                 colour = colour.withSaturation(0.2f).withMultipliedBrightness(0.8f);
-            const int code = (column + kHalfColumns) * 8 + row;
+            const int code = cellCode(column, row);
             float glow = code == playing_ ? 1.0f : 0.0f;
             for (int k = 0; k < 3; ++k)
                 if (trail_[static_cast<size_t>(k)] == code)
@@ -1569,14 +1577,16 @@ void HarmonyPad::paint(juce::Graphics& g)
     g.setFont(juce::FontOptions(10.0f));
     g.drawText("darker", 6, getHeight() - 14, 60, 12, juce::Justification::bottomLeft);
     g.drawText("brighter", getWidth() - 66, getHeight() - 14, 60, 12, juce::Justification::bottomRight);
-    g.drawText("richer", 6, 2, 60, 12, juce::Justification::topLeft);
+    const bool tension = rows() > kHarmonyRows;
+    if (tension)
+        g.drawText("tension", 6, 2, 60, 12, juce::Justification::topLeft);
+    g.drawText("richer", 6, tension ? static_cast<int>(cellArea({ 0, kHarmonyRows - 1 }).getY()) + 2 : 2, 60, 12, juce::Justification::topLeft);
 }
 
 void HarmonyPad::setFromMouse(juce::Point<float> pos)
 {
     const int column = juce::jlimit(0, gristo::kHarmonyColumns - 1, static_cast<int>(pos.x / (static_cast<float>(getWidth()) / gristo::kHarmonyColumns)));
-    const int row = gristo::kHarmonyRows - 1
-                    - juce::jlimit(0, gristo::kHarmonyRows - 1, static_cast<int>(pos.y / (static_cast<float>(getHeight()) / gristo::kHarmonyRows)));
+    const int row = rows() - 1 - juce::jlimit(0, rows() - 1, static_cast<int>(pos.y / (static_cast<float>(getHeight()) / static_cast<float>(rows()))));
     auto set = [this](const juce::String& id, float value) {
         auto* param = state_.getParameter(id);
         const float normalised = param->convertTo0to1(value);
@@ -1590,8 +1600,7 @@ void HarmonyPad::setFromMouse(juce::Point<float> pos)
 gristo::HarmonyCell HarmonyPad::cellAt(juce::Point<float> pos) const
 {
     const int column = juce::jlimit(0, gristo::kHarmonyColumns - 1, static_cast<int>(pos.x / (static_cast<float>(getWidth()) / gristo::kHarmonyColumns)));
-    const int row = gristo::kHarmonyRows - 1
-                    - juce::jlimit(0, gristo::kHarmonyRows - 1, static_cast<int>(pos.y / (static_cast<float>(getHeight()) / gristo::kHarmonyRows)));
+    const int row = rows() - 1 - juce::jlimit(0, rows() - 1, static_cast<int>(pos.y / (static_cast<float>(getHeight()) / static_cast<float>(rows()))));
     return { column - kHalfColumns, row };
 }
 

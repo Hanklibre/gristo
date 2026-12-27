@@ -103,3 +103,30 @@ or a chosen inversion; the upper voices move smoothly), so the change is heard.
 Recommendation: **A now** (cheap, helps whatever the cause), then run the test in 4,
 and build **B** if cause 1 wins, **C** if you want to stop thinking in chords at all,
 **D** if your ideas start as a melody or bass line.
+
+## 6. Minor only, by feeling (27 Dec 2026)
+
+The user's call: no major progressions, and progressions that move people, built on music
+theory. What the library now draws on, and how firm each is:
+
+- **A leaning note that resolves.** In Sloboda's 1991 study of strong reactions, tears went
+  mostly with appoggiaturas, shivers with unprepared harmony
+  ([abstract](https://scilit.com/publications/28754222606c17abaae30191e67bc59d)). In a minor
+  key the strongest lean is the leading note, which only the borrowed **V7** has (and iio7
+  before it, or I7 before iv). The map couldn't play these: hence the **tension row**.
+- **Surprise inside something familiar.** Chords please most when a clear expectation is
+  broken, or an unclear one is met ([Cheung et al. 2019](https://cms.mus.cam.ac.uk/publications/cheung-uncertainty-surprise/)).
+  So: short loops with one chord out of place (bII, bvi, a V7 that lands on VI).
+- **The lament bass**, i - VII - VI - V: tied to sorrow since the 17th century
+  ([Lament bass](https://en.wikipedia.org/wiki/Lament_bass)); Caplin notes that not every use of it
+  is a lament ([PDF](https://www.music.mcgill.ca/~caplin/lament-topic-and-formal.pdf)).
+- **Two slow chords for loss.** Murphy (2014) finds film scores dwelling on two chords a third
+  apart (in major) for sorrow. Weightless and Nostalgia use minor pairs a third apart: our
+  adaptation, not his finding.
+- The rest (Dorian IV as hope, the modal v as resignation, bvi as the uncanny) is common
+  practice among composers, not measured. The names of the feelings are our reading of it.
+
+In the code: `chordStyles()` (feelings first, each progression with its `why`), `kMoves`
+(where chords lead in minor in any style, under the rings), `chordRole()` (what a chord is
+and feels like, shown when you press it). A test holds the theory: all minor, V7 / iio7 /
+I7 always go where they lean, whole four-bar phrases.

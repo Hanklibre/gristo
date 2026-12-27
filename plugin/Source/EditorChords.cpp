@@ -62,20 +62,25 @@ void GristoView::setupChordPage()
                                               "Hold to the bar: the last chord rings on to the next bar line, so the loop is whole bars. "
                                               "Restart every N bars: it starts again from its first chord every N bars (looping inside). "
                                               "Loop as it is: an odd length drifts against the bar.");
+    // What you want to feel first, the genres after.
     for (int i = 0; i < static_cast<int>(gristo::chordStyles().size()); ++i)
-        styleBox_.addItem(gristo::chordStyles()[static_cast<size_t>(i)].name, i + 1);
+    {
+        const auto& style = gristo::chordStyles()[static_cast<size_t>(i)];
+        if (i == 0 || style.feeling != gristo::chordStyles()[static_cast<size_t>(i - 1)].feeling)
+            styleBox_.addSectionHeading(style.feeling ? "Feelings" : "Styles");
+        styleBox_.addItem(style.name, i + 1);
+    }
     styleBox_.setSelectedId(1, juce::dontSendNotification);
     styleBox_.onChange = [this] {
         styleListKey_ = -1; // rebuilt on the next update
         const auto& style = gristo::chordStyles()[static_cast<size_t>(juce::jmax(0, styleBox_.getSelectedId() - 1))];
-        showMessage(style.name, juce::String(style.about) + ". Click a progression to hear it and use it; the rings on the map show where the style goes next.");
+        showMessage(style.name, juce::String(style.about) + ". Click a progression to hear it and use it; the rings on the map show where to go next.");
     };
     styleList_.onPick = [this](int index) { loadStyleProgression(index); };
-    setHelp(styleBox_, "Style", "Progressions to start from, by style. The map then rings the chords this style tends to go to next, from the chord you last heard or placed.");
-    setHelp(harmonyPad_, "Harmony map", "Drag to move home. Neighbours share two notes, so any move sounds related: darker to the left, brighter to the right, richer towards the top. "
-                                        "In Progression: hold a chord to hear it; double-click it or drag it onto a slot to keep it. Rings: where the chosen style usually goes next; "
-                                        "dashed with a spark: bolder moves that still share notes.");
-    setHelp(styleList_, "Progressions", "Click one: it goes into the progression (in its own major or minor, in your key) and plays once while stopped. Then change it chord by chord.");
+    setHelp(styleBox_, "Feeling or style", "Progressions to start from, all in minor: by feeling (Longing, Grief, Hope...) or by style. The map then rings the chords that tend to come next, from the chord you last heard or placed.");
+    setHelp(harmonyPad_, "Harmony map", "Hold a chord to hear it; double-click it or drag it to a slot to keep it (in Wander: drag to move home). Left darker, right brighter, up richer. "
+                                        "Red: tension, wants to move on. Rings: good next chords; sparks: bolder ones.");
+    setHelp(styleList_, "Progressions", "Click one: it goes into the progression (in minor, in your key) and plays once while stopped. Then change it chord by chord.");
     for (juce::Component* c : std::initializer_list<juce::Component*> { &styleBox_, &styleList_ })
         addAndMakeVisible(c);
     setHelp(chordRestrike_.box, "Re-strike", "Held: the chord plays again on this pulse (counted from the chord's own, pushed start), instead of being held until the next chord. Each strike rolls Chance anew.");
@@ -107,7 +112,10 @@ void GristoView::setupChordPage()
             harmonyPad_.setCandidate(code);
             const auto c = p::readEngineParams(processor_.state, processor_.modPoints).chords;
             addChord_.setButtonText("Add  " + juce::String(gristo::Chords::name(c, cell)));
-            showMessage(gristo::Chords::name(c, cell), "Double-click it, drag it onto a slot, or press Add (Chart) to put it in the progression.");
+            const auto role = gristo::chordRole(c, code);
+            const juce::String feeling = juce::String(role.feeling).isEmpty() ? juce::String()
+                                       : juce::String::fromUTF8(role.numeral) + (juce::String(role.numeral).isEmpty() ? "" : ", ") + role.feeling + ". ";
+            showMessage(gristo::Chords::name(c, cell), feeling + "Double-click it, drag it onto a slot, or press Add (Chart) to put it in the progression.");
             return true;
         }
         if (!processor_.displayPlaying.load())
@@ -286,11 +294,11 @@ void GristoView::refreshStyleList(const gristo::ChordParams& c)
     for (const auto& progression : gristo::chordStyles()[static_cast<size_t>(style)].progressions)
     {
         gristo::ChordParams in = c;
-        in.minor = progression.minorKey; // named in the mode it is played in
+        in.minor = true; // as it will be played
         juce::String chords;
         for (const auto& [cell, beats] : gristo::styleProgressionCells(in, progression))
             chords << (chords.isEmpty() ? "" : "  ") << gristo::Chords::name(in, gristo::Chords::cellFromCode(cell));
-        items.push_back({ juce::String(progression.name) + (progression.minorKey != c.minor ? (progression.minorKey ? "  (minor)" : "  (major)") : ""), chords });
+        items.push_back({ juce::String::fromUTF8(progression.name), chords });
     }
     styleList_.setItems(std::move(items));
     if (stylePickedFrom_ == style)
@@ -307,10 +315,10 @@ void GristoView::loadStyleProgression(int index)
     stylePicked_ = index;
     stylePickedFrom_ = style;
     auto c = p::readEngineParams(processor_.state, processor_.modPoints).chords;
-    if (c.minor != progression.minorKey)
+    if (!c.minor)
     {
-        setParameter(p::chordMinor, progression.minorKey ? 1.0f : 0.0f);
-        c.minor = progression.minorKey;
+        setParameter(p::chordMinor, 1.0f);
+        c.minor = true;
     }
     const auto cells = gristo::styleProgressionCells(c, progression);
     Slots slots, beats {};
@@ -328,7 +336,9 @@ void GristoView::loadStyleProgression(int index)
     if (!processor_.displayPlaying.load())
         processor_.auditionSequence(cells);
     styleListKey_ = -1;
-    showMessage(progression.name, "In the progression now. Press Play, or change it: drag chords to move them, drag an edge to change a length.");
+    const juce::String why(progression.why);
+    showMessage(juce::String::fromUTF8(progression.name), why.isNotEmpty() ? why
+                                                   : juce::String("In the progression now. Press Play, or change it: drag chords to move them, drag an edge to change a length."));
 }
 
 void GristoView::readProgression(Slots& slots, Slots& beats) const
@@ -491,7 +501,7 @@ void GristoView::updateChordPage(const gristo::EngineParams& params)
     // MIDI out range over the whole map.
     int lo = 128, hi = -1;
     for (int column = -5; column <= 5; ++column)
-        for (int row = 0; row < gristo::kHarmonyRows; ++row)
+        for (int row = 0; row < gristo::kMapRows; ++row)
         {
             const auto chord = gristo::Chords::build(c, { column, row });
             for (int i = 0; i < chord.count; ++i)

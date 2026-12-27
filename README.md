@@ -97,7 +97,7 @@ and Gristo.
   macros, scenes and takes. The sound pages (kit, synths, FX, Beads, Rings, mixer) are
   gone, and their room goes to the notes: a larger arp view, *Which bars* each drum
   plays in, and a larger chord page.
-* **Chords are a progression** to begin with (vi IV I V, in your key, to change): hold a
+* **Chords are a progression** to begin with (i VI III VII, in your key, to change): hold a
   chord on the map to hear it on the Digitone, double-click it or drag it into the strip,
   or start from a style. Wander and Keys are still under *Played by*. A factory preset
   whose chords wander has its walk written out as a progression.
@@ -313,9 +313,23 @@ digital model" (ICMC 2014). Yield's bells are Andrew Simper's state-variable fil
   Kit, effects) instead of 600 entries, and lists each knob once (about 70 were in
   it twice).
 
+### Chords by feeling, all in minor
+
+* The progressions to start from (on the Chords page and the chart) are now **all minor** and
+  sorted by **feeling** first: Longing, Grief, Nostalgia, Hope, Resigned, Dread, Weightless
+  and Defiant. Click one and the help line says what makes it work. The styles (Jazz,
+  Neo-soul, Trap...) are below them, in minor too.
+* **The tension row**, the red row on top of the map in Progression: chords that want to
+  move on. Over the minor chords, the seventh that pulls a fifth down (G7 in C minor, the
+  V7 that aches for home); on the second note, the half-diminished; over the major
+  chords, their minor (the uncanny one).
+* **Press a chord** and the help line says what it is and does in your key ("iv, sinks: the
+  sigh before home or V7"). The rings now show where to go next from every chord.
+* The map can still be set to Major to build your own.
+
 ### More chord styles
 
-* The chart's style browser now has **17 styles and 97 progressions**: Jazz, Neo-soul,
+* The chart's style browser got more styles (since rewritten in minor, see above): Jazz, Neo-soul,
   Lo-fi, Trap, Jungle, House, Melancholic and Ethereal grew, and **Gospel, R&B, Afro
   (afrobeats and amapiano), Synthwave, Cinematic (Lydian and Dorian colour, the
   Phrygian bII, the tritone), Bossa, Dream pop, Dub and Boom bap** are new. Every one
@@ -359,7 +373,7 @@ digital model" (ICMC 2014). Yield's bells are Andrew Simper's state-variable fil
 * **Styles on the chart:** pick a style (Jazz, Neo-soul, Lo-fi, Trap, Jungle, House,
   Melancholic, Ethereal: slow major sevenths and ninths after Harold Budd and Eno)
   and click one of its progressions: it goes into the progression, in your key (and in
-  its own major or minor), and plays through once while stopped. The map then rings
+  minor), and plays through once while stopped. The map then rings
   the chords that style tends to go to next, from the chord you last heard or placed.
 * **Back to the 1:** the progression's Reset. *Hold to the bar* (the default) lets
   the last chord ring on to the next bar line, so a 9-beat progression comes back on

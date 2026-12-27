@@ -62,7 +62,7 @@ void GristoView::updateArpOutput(const gristo::EngineParams& params, int arp)
     {
         bool chordClash = false;
         for (int column = -5; column <= 5; ++column)
-            for (int row = 0; row < gristo::kHarmonyRows; ++row)
+            for (int row = 0; row < gristo::kMapRows; ++row)
             {
                 const auto chord = gristo::Chords::build(params.chords, { column, row });
                 for (int i = 0; i < chord.count; ++i)
