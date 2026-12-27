@@ -450,6 +450,9 @@ private:
     mutable std::map<juce::String, int> paramTargetCache_;
 
     juce::String helpTitle_, helpText_;
+    juce::Component* helpFor_ = nullptr; // whose help shows (only compared, never used)
+    bool messageShown_ = false;          // a message holds the line until the pointer goes elsewhere
+    juce::uint32 messageAt_ = 0;
     bool headerExternal_ = false;
     int armedLane_ = -1;
     struct ArmCatcher : public juce::Component

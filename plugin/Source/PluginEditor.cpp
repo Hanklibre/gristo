@@ -355,7 +355,11 @@ void GristoView::showMessage(const juce::String& title, const juce::String& text
 {
     helpTitle_ = title;
     helpText_ = text;
+    messageShown_ = true;
+    messageAt_ = juce::Time::getMillisecondCounter();
     repaint(524, 44, 748, 28);
+    if (onHelpChanged)
+        onHelpChanged();
 }
 
 void GristoView::showHelpFor(juce::Component* component)
@@ -364,6 +368,15 @@ void GristoView::showHelpFor(juce::Component* component)
     {
         if (c->getProperties().contains("helpTitle"))
         {
+            // The press that caused a message also asks for help (on touch, for something new).
+            const bool samePress = juce::Time::getMillisecondCounter() - messageAt_ < 100;
+            if (messageShown_ && (c == helpFor_ || samePress))
+            {
+                helpFor_ = c;
+                return;
+            }
+            helpFor_ = c;
+            messageShown_ = false;
             const juce::String title = c->getProperties()["helpTitle"];
             const juce::String text = c->getProperties()["helpText"];
             if (title != helpTitle_ || text != helpText_)
