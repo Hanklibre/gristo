@@ -29,10 +29,12 @@
 
 namespace gristo::sound {
 
-class Space
+// `Return0`: the first channel that only listens (none: `Channels`).
+template <int Channels, int Return0>
+class SpaceOf
 {
 public:
-    static constexpr int kChannels = kSpaceChannels; // the drums, the synths in order, Rings, the returns
+    static constexpr int kChannels = Channels;
     static constexpr int kBands = kSpaceBands;
 
     void prepare(float sampleRate)
@@ -267,7 +269,7 @@ private:
                 for (auto& d : ch.detect)
                     d = Svf {};
             }
-            if (c < kSpaceReturn0)
+            if (c < Return0)
                 for (int b = 0; b < kBands; ++b)
                     total[b] += ch.power[b];
         }
@@ -283,7 +285,7 @@ private:
             bool cutting = false;
             for (int b = 0; b < kBands; ++b)
             {
-                const float others = c < kSpaceReturn0 ? std::max(total[b] - ch.power[b], 0.0f) : total[b];
+                const float others = c < Return0 ? std::max(total[b] - ch.power[b], 0.0f) : total[b];
                 const float othersDb = 10.0f * std::log10(others + 1.0e-12f);
                 const float ownDb = 10.0f * std::log10(ch.power[b] + 1.0e-12f);
                 const float t = smooth((othersDb - ownDb + kLeadDb) / (kLeadDb + kOverDb))
@@ -332,5 +334,8 @@ private:
     float steadyCoef_ = 1.0f;
     bool active_ = false, steady_ = false;
 };
+
+// The kit's mixer: the drums, the synths in order, Rings, the returns.
+using Space = SpaceOf<kSpaceChannels, kSpaceReturn0>;
 
 } // namespace gristo::sound

@@ -11,6 +11,7 @@ add_library(gristo_core STATIC
     src/MapData.cpp
     src/Modulation.cpp
     src/PatternGenerator.cpp
+    src/Tuning.cpp
 )
 
 target_include_directories(gristo_core PUBLIC include)

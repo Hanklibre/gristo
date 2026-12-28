@@ -26,6 +26,8 @@ add_library(gristo_sound STATIC
     src/Beads.cpp
     src/BeadsReverb.cpp
     src/Rings.cpp
+    src/Tuner.cpp
+    src/Looper.cpp
     src/VintagePatches.cpp
 )
 target_link_libraries(gristo_sound PRIVATE mi_rings)
