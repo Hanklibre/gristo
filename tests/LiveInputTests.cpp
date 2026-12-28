@@ -76,7 +76,7 @@ TEST("live input: the round trip is measured to the sample, under music, and not
     }
 }
 
-TEST("live input: silent unless asked; the monitor lets go when it howls; a take plays back")
+TEST("live input: silent unless asked; a take plays back")
 {
     Loopback loop(640);
     loop.back = 0.0f;
@@ -91,10 +91,4 @@ TEST("live input: silent unless asked; the monitor lets go when it howls; a take
     loop.input.start(LiveInput::Job::Play);
     loop.run(1300);
     CHECK(loop.outPeak > 0.1f && loop.input.job() == LiveInput::Job::Idle);
-
-    loop.music = 0.0f;
-    loop.input.setMonitor(true);
-    loop.music = 0.8f;
-    loop.run(200);
-    CHECK(!loop.input.monitor() && loop.input.takeGuarded());
 }

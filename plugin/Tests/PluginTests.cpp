@@ -437,12 +437,16 @@ TEST("plugin: a drum sample loads, plays and comes back with the project")
     wav.deleteFile();
 }
 
-int main()
+// With `part parts` it runs every parts-th test: the suite in parallel pieces.
+int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    int ran = 0;
+    const int part = argc > 2 ? std::atoi(argv[1]) : 0, parts = argc > 2 ? std::max(1, std::atoi(argv[2])) : 1;
+    int ran = 0, index = 0;
     for (const auto& test : gt::registry())
     {
+        if (index++ % parts != part)
+            continue;
         const int before = gt::failures();
         test.fn();
         std::cout << (gt::failures() == before ? "[ ok ] " : "[FAIL] ") << test.name << "\n";
@@ -1807,19 +1811,108 @@ TEST("plugin: the Digitone edition's audio input is off to begin with, and on, c
         }
         CHECK_MSG(out < 1.0e-4f, "the input leaked out: " << out);
         CHECK((dn.liveInput.takePeak(0) > 0.3f) == on);
-        dn.liveInput.setMonitor(on);
+        dn.useLoops();
+        setParam(dn, p::loopLiveLevel, on ? 0.8f : 0.0f);
         juce::MidiBuffer midi;
         buffer.clear();
         buffer.setSample(0, 200, 0.5f);
-        for (int b = 0; b < 4; ++b)
+        for (int b = 0; b < 8; ++b)
         {
             buffer.clear();
             buffer.setSample(0, 200, 0.5f);
             dn.processBlock(buffer, midi);
         }
-        CHECK((buffer.getSample(0, 200) > 0.4f) == on); // Hear it: the input, in its place
+        CHECK((buffer.getSample(0, 200) > 0.4f) == on); // the live channel: the input, in its place
     }
     CHECK(sent[0].size() > 100 && sent[0] == sent[1]);
+}
+
+TEST("plugin: loops: the input kept in time however late it comes; presets, scenes and undo leave them alone")
+{
+    GristoProcessor dn(p::Edition::Digitone);
+    auto layout = dn.getBusesLayout();
+    layout.inputBuses.getReference(0) = juce::AudioChannelSet::stereo();
+    CHECK(dn.setBusesLayout(layout));
+    dn.prepareToPlay(48000.0, 256);
+    setParam(dn, p::freeTempo, 120.0f);
+    setParam(dn, p::loopLate, 20.0f); // ms: 960 samples
+    setParam(dn, p::loopLength, 1.0f); // one bar
+    CHECK(dn.looper() == nullptr); // takes no memory before it is used
+    dn.loopAction(ControlTarget::LoopPress, 0);
+    CHECK(dn.looper() != nullptr);
+    setParam(dn, p::freeRun, 1.0f);
+    juce::AudioBuffer<float> buffer(2, 256);
+    std::vector<float> out;
+    int song = 0;
+    auto run = [&](double bars, bool tick) {
+        for (int n = static_cast<int>(bars * 96000.0); n > 0; n -= 256)
+        {
+            juce::MidiBuffer midi;
+            buffer.clear();
+            for (int i = 0; i < 256 && tick; ++i)
+                if (const int in = (song + i) % 96000; in >= 24960 && in < 24960 + 400) // played on beat 2, heard 960 later
+                    buffer.setSample(0, i, 0.5f * std::sin(0.1f * static_cast<float>(in - 24960)));
+            dn.processBlock(buffer, midi);
+            for (int i = 0; i < 256; ++i)
+                out.push_back(buffer.getSample(0, i));
+            song += 256;
+        }
+    };
+    run(1.5, true);
+    CHECK(dn.looper()->state(0) == gristo::sound::LoopState::Playing);
+    run(1.5, false);
+    int first = -1; // where in the bar the loop sounds
+    for (int i = 2 * 96000; i < 3 * 96000 && first < 0; ++i)
+        if (std::abs(out[static_cast<size_t>(i)]) > 0.02f)
+            first = i % 96000;
+    CHECK_MSG(std::abs(first - 24000) < 8, "the loop's hit is at " << first);
+
+    // A preset or a scene never touches what is looping.
+    setParam(dn, p::laneId(p::loopLevel, 0), 0.4f);
+    const auto before = dn.presets.captureSnapshot();
+    setParam(dn, p::laneId(p::loopLevel, 0), 0.6f);
+    setParam(dn, p::loopTune, 0.7f);
+    dn.presets.applySnapshot(before);
+    CHECK(std::abs(dn.state.getRawParameterValue(p::laneId(p::loopLevel, 0))->load() - 0.6f) < 1.0e-4f);
+    CHECK(std::abs(dn.state.getRawParameterValue(p::loopTune)->load() - 0.7f) < 1.0e-4f);
+    // A project that used the loops listens again as soon as it opens.
+    juce::MemoryBlock saved;
+    dn.getStateInformation(saved);
+    GristoProcessor again(p::Edition::Digitone);
+    CHECK(again.looper() == nullptr);
+    again.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(again.looper() != nullptr);
+    dn.loopAction(ControlTarget::LoopClear, 0);
+    run(0.1, false);
+    CHECK(dn.looper()->state(0) == gristo::sound::LoopState::Empty);
+}
+
+TEST("plugin: the full Gristo loops its own sound")
+{
+    GristoProcessor full;
+    full.prepareToPlay(48000.0, 256);
+    full.useLoops();
+    setParam(full, p::freeTempo, 120.0f);
+    setParam(full, p::freeRun, 1.0f);
+    setParam(full, p::loopLength, 1.0f);
+    juce::AudioBuffer<float> buffer(2, 256);
+    auto run = [&](double bars) {
+        float peak = 0.0f;
+        for (int n = static_cast<int>(bars * 96000.0); n > 0; n -= 256)
+        {
+            juce::MidiBuffer midi;
+            full.processBlock(buffer, midi);
+            peak = std::max(peak, buffer.getMagnitude(0, 256));
+        }
+        return peak;
+    };
+    CHECK(run(1.2) > 0.05f);
+    full.loopAction(ControlTarget::LoopKeep, 1); // the bar just played, without having planned it
+    run(0.1);
+    CHECK(full.looper()->state(0) == gristo::sound::LoopState::Playing);
+    setParam(full, p::kitOn, 0.0f);
+    run(0.5);
+    CHECK(run(1.0) > 0.05f); // it goes on without the band
 }
 
 TEST("plugin: MIDI clock: Start, 24 pulses a beat on their samples, once each, then Stop")

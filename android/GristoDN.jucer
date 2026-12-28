@@ -30,6 +30,9 @@
       <FILE id="f00090" name="Beads.cpp" compile="1" resource="0" file="../sound/src/Beads.cpp"/>
       <FILE id="f00091" name="BeadsReverb.cpp" compile="1" resource="0" file="../sound/src/BeadsReverb.cpp"/>
       <FILE id="f00092" name="Rings.cpp" compile="1" resource="0" file="../sound/src/Rings.cpp"/>
+      <FILE id="f000a0" name="Looper.cpp" compile="1" resource="0" file="../sound/src/Looper.cpp"/>
+      <FILE id="f000a1" name="Tuner.cpp" compile="1" resource="0" file="../sound/src/Tuner.cpp"/>
+      <FILE id="f000a2" name="Tuning.cpp" compile="1" resource="0" file="../core/src/Tuning.cpp"/>
       <FILE id="f00102" name="VintagePatches.cpp" compile="1" resource="0" file="../sound/src/VintagePatches.cpp"/>
     </GROUP>
     <GROUP id="gfonts" name="fonts">

@@ -503,3 +503,17 @@ TEST("looper: the sends reach the reverb and the echo, which make room as well")
     CHECK_MSG(tail(0.8f, 0.0f, 0.0f) > 0.5, tail(0.8f, 0.0f, 0.0f));
     CHECK_MSG(tail(0.0f, 0.8f, 0.0f) > 0.5, tail(0.0f, 0.8f, 0.0f));
 }
+
+TEST("looper: the live input is heard at its level, and lets go when it howls")
+{
+    Rig rig;
+    rig.part = [](std::int64_t i) { return tone(i, 300.0); };
+    rig.params.liveLevel = 0.8f; // as it comes in
+    rig.bars(0.5);
+    CHECK(std::abs(loudest(rig.out, rig.out.size() - 2400, rig.out.size()) - 0.3f) < 0.01f);
+    CHECK(!rig.looper.takeGuarded());
+    rig.part = [](std::int64_t i) { return 3.3f * tone(i, 300.0); };
+    rig.bars(0.5);
+    CHECK(rig.looper.takeGuarded());
+    CHECK(loudest(rig.out, rig.out.size() - 2400, rig.out.size()) == 0.0f);
+}

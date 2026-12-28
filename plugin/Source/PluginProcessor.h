@@ -21,6 +21,16 @@ public:
     // The Digitone edition's audio input (off until Setup switches it on; see EditorAudioIn.cpp).
     gristo::sound::LiveInput liveInput;
 
+    // The loop station (the parameters loop...). It listens all the time, which takes about
+    // 110 MB: so only from the first time the loops are used, and then again whenever the
+    // project opens. Null before that.
+    void useLoops();
+    gristo::sound::Looper* looper() const { return looper_.load(std::memory_order_acquire); }
+    void loopAction(int action, int arg); // ControlTarget::LoopPress ...
+    // What the loops are made of: the audio input, or without one Gristo's own sound.
+    bool loopsHearInput() const { return getMainBusNumInputChannels() > 0 || isDigitoneEdition(); }
+    std::atomic<bool> liveGuarded { false }; // the live input howled and was turned down; the editor clears it
+
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
@@ -229,6 +239,11 @@ private:
     std::atomic<int> sequenceCount_ { 0 }; // 0: a single chord (auditionChord)
     int sequenceIndex_ = -1, sequenceLength_ = 0;
     gristo::BlockInfo transportFor(int numSamples);
+    std::unique_ptr<gristo::sound::Looper> looperOwner_;
+    std::atomic<gristo::sound::Looper*> looper_ { nullptr };
+    juce::CriticalSection looperLock_; // making and preparing it; never taken by the audio thread
+    int blockSize_ = 512;
+    void playLoops(const gristo::BlockInfo& block, bool hasInput, float* left, float* right);
 
     // Everything the audio thread needs from the parameters, re-read only after a change.
     struct Settings
@@ -244,6 +259,8 @@ private:
         // pre-fader sends and Rings, but send no MIDI.
         std::array<bool, gristo::kNumArps + 1> midiMuted {};
         gristo::sound::CharacterParams character;
+        gristo::sound::LooperParams loops;
+        gristo::TuneFollow tuneFollow = gristo::TuneFollow::KeyAndChord;
         int notes[gristo::kNumVoices] {}, channels[gristo::kNumParts] {}, shifts[gristo::kNumArps + 1] {};
         int octaves[gristo::sound::kNumSynths] {};
         bool latch[gristo::kNumArps] {};

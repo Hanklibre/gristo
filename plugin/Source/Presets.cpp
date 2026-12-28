@@ -33,6 +33,10 @@ PresetManager::PresetManager(GristoProcessor& processor) : processor_(processor)
 
 bool PresetManager::isRoutingParameter(const juce::String& id)
 {
+    // The loops are what is being played right now: a scene, a preset or Undo changes the
+    // song around them and never the loops, the voice or its tuning.
+    if (id.startsWith("loop"))
+        return true;
     const auto base = withoutIndex(id);
     for (const char* r : kRoutingBases)
         if (base == r)

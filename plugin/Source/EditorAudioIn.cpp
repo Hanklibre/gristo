@@ -1,5 +1,5 @@
 // The Digitone edition's audio input: the Digitone over USB (its mix, or a mic through its
-// inputs), for the looper to come. This panel switches it on and tests the connection.
+// inputs), for the loops. This panel switches it on and tests the connection.
 //
 // The same audio stream that carries the input also times the sequencer, and some Android
 // devices can't run USB audio both ways at once. So the input is off whenever the app
@@ -26,13 +26,13 @@ public:
         for (auto* b : { &on_, &hear_ })
             b->setColour(juce::TextButton::buttonOnColourId, colours::accent);
         on_.onClick = [this] { on() ? switchOff({}) : askThenSwitchOn(); };
-        hear_.onClick = [this] { input().setMonitor(!input().monitor()); };
+        hear_.onClick = [this] { hear(!heard()); }; // the Loops page's Live level, from here
         record_.onClick = [this] { say("Recording 5 seconds: play something."); input().start(LiveInput::Job::Record); };
         play_.onClick = [this] { say("Playing the take. Listen for clicks and gaps."); input().start(LiveInput::Job::Play); };
         measure_.onClick = [this] {
             echoes_.clear();
             measuring_ = true;
-            input().setMonitor(false); // it would send the burst round again
+            hear(false); // it would send the burst round again
             say("Measuring: three short bursts of noise...");
             input().start(LiveInput::Job::Echo);
         };
@@ -122,6 +122,13 @@ public:
 private:
     LiveInput& input() { return processor_.liveInput; }
     bool on() const { return processor_.getMainBusNumInputChannels() > 0; }
+    void set(const juce::String& id, float value)
+    {
+        if (auto* param = processor_.state.getParameter(id))
+            param->setValueNotifyingHost(param->convertTo0to1(value));
+    }
+    bool heard() const { return processor_.state.getRawParameterValue(p::loopLiveLevel)->load() > 0.0f; }
+    void hear(bool on) { set(p::loopLiveLevel, on ? 0.8f : 0.0f); }
     void say(const juce::String& text) { result_.setText(text, juce::dontSendNotification); }
 
     void askThenSwitchOn()
@@ -147,12 +154,19 @@ private:
         if (error.isNotEmpty())
             switchOff("The audio didn't open with the input on (" + error + "). It is off again; the sequencer goes on.");
         else
-            say("On. Pick where it comes from on the left.");
+        {
+            processor_.useLoops(); // they listen from now on
+            // Until it is measured: what the device says it takes, out and back.
+            if (auto* device = manager_->getCurrentAudioDevice(); device != nullptr && processor_.state.getRawParameterValue(p::loopLate)->load() <= 0.0f)
+                set(p::loopLate, static_cast<float>(1000.0 * (device->getInputLatencyInSamples() + device->getOutputLatencyInSamples())
+                                                    / std::max(1.0, device->getCurrentSampleRate())));
+            say("On. Pick where it comes from on the left. The loops are on the Loops page.");
+        }
     }
 
     void switchOff(const juce::String& why)
     {
-        input().setMonitor(false);
+        hear(false);
         measuring_ = false;
         const auto error = reopen(false);
         say(error.isNotEmpty() ? "The audio output didn't open: " + error : why);
@@ -233,7 +247,7 @@ private:
                 switchOff("The audio stopped with the input on, so it is off again and the sequencer goes on. This pair of devices may not "
                           "run both ways: try another input or output on the left.");
         }
-        if (input().takeGuarded())
+        if (processor_.liveGuarded.exchange(false))
             say("Hear it switched itself off: the input was very loud, most likely feedback.");
         if (measuring_ && input().echoReady())
         {
@@ -243,13 +257,13 @@ private:
             else
             {
                 measuring_ = false;
-                say(delayText());
+                say(delayText() + keepDelay());
             }
         }
         const bool idle = active && !measuring_ && input().job() == LiveInput::Job::Idle;
         on_.setButtonText(active ? "Audio input: on" : "Audio input: off");
         on_.setToggleState(active, juce::dontSendNotification);
-        hear_.setToggleState(active && input().monitor(), juce::dontSendNotification);
+        hear_.setToggleState(active && heard(), juce::dontSendNotification);
         hear_.setEnabled(active);
         record_.setEnabled(idle);
         measure_.setEnabled(idle);
@@ -270,6 +284,22 @@ private:
         if (const int gaps = device->getXRunCount(); gaps >= 0)
             text << ", " << gaps << " dropouts";
         return text;
+    }
+
+    // The loops are moved back by the delay, once two of the three bursts agree on it.
+    juce::String keepDelay()
+    {
+        auto* device = manager_ != nullptr ? manager_->getCurrentAudioDevice() : nullptr;
+        if (device == nullptr)
+            return {};
+        for (size_t a = 0; a < echoes_.size(); ++a)
+            for (size_t b = a + 1; b < echoes_.size(); ++b)
+                if (echoes_[a].found && echoes_[b].found && std::abs(echoes_[a].samples - echoes_[b].samples) <= 48)
+                {
+                    set(p::loopLate, static_cast<float>(1000.0 * echoes_[a].samples / device->getCurrentSampleRate()));
+                    return ". The loops now make up for it.";
+                }
+        return {};
     }
 
     juce::String delayText() const

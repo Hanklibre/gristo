@@ -6,10 +6,10 @@
 #include <cstdint>
 #include <vector>
 
-// What comes in from outside (the Digitone over USB, a mic): its level, a way to hear it,
-// a short take to check it by ear, and the delay from Gristo's output back to its input.
-// The looper will need that delay: a loop recorded against what you heard lands late by
-// exactly as much, and has to be moved back.
+// What comes in from outside (the Digitone over USB, a mic): its level, a short take to
+// check it by ear, and the delay from Gristo's output back to its input. The looper needs
+// that delay: a loop recorded against what you heard lands late by exactly as much, and is
+// moved back. (Hearing the input is the looper's, as its Live channel.)
 namespace gristo::sound {
 
 class LiveInput
@@ -38,8 +38,6 @@ public:
         echoReady_.store(false);
         takeLength_.store(0);
         at_ = 0;
-        gain_ = 0.0f;
-        loudSamples_ = 0;
         takeL_.assign(on ? static_cast<size_t>(kTakeSeconds * sampleRate) : 0, 0.0f);
         takeR_ = takeL_;
         echoL_.assign(on ? static_cast<size_t>(kEchoSeconds * sampleRate) + kBurst : 0, 0.0f);
@@ -79,10 +77,6 @@ public:
         }
         raise(peakL_, peakL);
         raise(peakR_, peakR);
-        // Feedback guard: hearing the input through speakers next to a mic can howl.
-        loudSamples_ = std::max(peakL, peakR) > 0.7f ? loudSamples_ + n : 0;
-        if (loudSamples_ > static_cast<int>(0.3 * sampleRate_) && monitor_.exchange(false))
-            guarded_.store(true);
 
         const auto job = static_cast<Job>(job_.load(std::memory_order_relaxed));
         if (job == Job::Echo || job == Job::Record)
@@ -93,24 +87,19 @@ public:
             std::copy(left, left + room, toL.begin() + at_);
             std::copy(right, right + room, toR.begin() + at_);
         }
-        // The host's buffer is cleared for the output next: keep what the monitor needs.
+        // The host's buffer is cleared for the output next: keep what the loops need.
         const int kept = std::min(n, static_cast<int>(keptL_.size()));
         std::copy(left, left + kept, keptL_.begin());
         std::copy(right, right + kept, keptR_.begin());
     }
 
+    const float* left() const { return keptL_.data(); } // this block's input, up to the prepared size
+    const float* right() const { return keptR_.data(); }
+
     void render(float* left, float* right, int n) // adds to the output
     {
         if (!on_)
             return;
-        const float target = monitor_.load(std::memory_order_relaxed) ? 1.0f : 0.0f;
-        const float step = 1.0f / static_cast<float>(0.01 * sampleRate_);
-        for (int i = 0; i < std::min(n, static_cast<int>(keptL_.size())); ++i)
-        {
-            gain_ += std::clamp(target - gain_, -step, step);
-            left[i] += keptL_[static_cast<size_t>(i)] * gain_;
-            right[i] += keptR_[static_cast<size_t>(i)] * gain_;
-        }
         switch (static_cast<Job>(job_.load(std::memory_order_relaxed)))
         {
             case Job::Idle: break;
@@ -159,9 +148,6 @@ public:
         const int asked = asked_.load();
         return static_cast<Job>(asked != 0 ? asked : job_.load());
     }
-    void setMonitor(bool on) { monitor_.store(on); }
-    bool monitor() const { return monitor_.load(); }
-    bool takeGuarded() { return guarded_.exchange(false); } // the guard switched the monitor off
     bool hasTake() const { return takeLength_.load() > 0; }
     std::uint32_t blocks() const { return blocks_.load(std::memory_order_relaxed); }
     float takePeak(int channel) { return (channel == 0 ? peakL_ : peakR_).exchange(0.0f); }
@@ -215,11 +201,10 @@ private:
     bool on_ = false;
     std::vector<float> takeL_, takeR_, echoL_, echoR_, keptL_, keptR_, burst_;
     std::atomic<int> job_ { 0 }, asked_ { 0 }, takeLength_ { 0 };
-    std::atomic<bool> echoReady_ { false }, monitor_ { false }, guarded_ { false };
+    std::atomic<bool> echoReady_ { false };
     std::atomic<float> peakL_ { 0.0f }, peakR_ { 0.0f };
     std::atomic<std::uint32_t> blocks_ { 0 };
-    int at_ = 0, loudSamples_ = 0;
-    float gain_ = 0.0f;
+    int at_ = 0;
 };
 
 } // namespace gristo::sound

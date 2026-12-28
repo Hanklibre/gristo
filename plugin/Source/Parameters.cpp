@@ -748,6 +748,68 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
     // The generated line's own note lengths, last
     for (int a = 0; a < kNumArps; ++a)
         layout.add(percentParam(laneId(arpGateVar, a), "Arp " + juce::String(a + 1) + " Gate Variation", 0.0f));
+    // The loop station, last
+    {
+        const sound::LooperParams d;
+        const auto& one = d.loops[0];
+        auto choice = [&layout](const juce::String& id, const juce::String& name, const juce::StringArray& names, int def) {
+            layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { id, kVersion }, name, names, def));
+        };
+        juce::StringArray changers, dubs, follows;
+        for (int i = 0; i < static_cast<int>(sound::LoopFx::Count); ++i)
+            changers.add(sound::loopFxName(static_cast<sound::LoopFx>(i)));
+        for (int i = 0; i < static_cast<int>(sound::Overdub::Count); ++i)
+            dubs.add(sound::overdubName(static_cast<sound::Overdub>(i)));
+        for (int i = 0; i < static_cast<int>(TuneFollow::Count); ++i)
+            follows.add(tuneFollowName(static_cast<TuneFollow>(i)));
+        for (int k = 0; k < sound::kNumLoops; ++k)
+        {
+            const juce::String name = "Loop " + juce::String(k + 1);
+            layout.add(percentParam(laneId(loopLevel, k), name + " Level", one.level));
+            layout.add(boolParam(laneId(loopMute, k), name + " Mute", false));
+            layout.add(percentParam(laneId(loopYield, k), name + " Yield", 0.0f));
+            layout.add(percentParam(laneId(loopReverb, k), name + " Reverb", 0.0f));
+            layout.add(percentParam(laneId(loopEcho, k), name + " Echo", 0.0f));
+            layout.add(percentParam(laneId(loopRepeats, k), name + " Repeats", 1.0f));
+            layout.add(percentParam(laneId(loopWear, k), name + " Wear", 0.0f));
+            choice(laneId(loopSpeed, k), name + " Speed", { "Half", "Normal", "Double" }, 1);
+            layout.add(boolParam(laneId(loopReverse, k), name + " Reverse", false));
+            for (int slot = 0; slot < 2; ++slot)
+            {
+                const juce::String changer = name + " Changer " + juce::String(slot + 1);
+                choice(slotId(loopFx, k, slot), changer, changers, static_cast<int>(slot == 0 ? sound::LoopFx::Filter : sound::LoopFx::Stutter));
+                layout.add(boolParam(slotId(loopFxOn, k, slot), changer + " On", true)); // at rest at 12 o'clock: turn it and it works
+                layout.add(std::make_unique<juce::AudioParameterFloat>(
+                    juce::ParameterID { slotId(loopFxKnob, k, slot), kVersion }, changer + " Amount", juce::NormalisableRange<float> { 0.0f, 1.0f }, 0.5f,
+                    juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) {
+                        const int percent = juce::roundToInt((v - 0.5f) * 200.0f);
+                        return (percent > 0 ? "+" : "") + juce::String(percent) + "%";
+                    })));
+            }
+        }
+        choice(loopLength, "Loop Length", { "Until next press", "1 bar", "2 bars", "4 bars", "8 bars", "16 bars" }, 3);
+        choice(loopDub, "Loop Overdub", dubs, 0);
+        layout.add(boolParam(loopStraightOn, "Loop Straight Into Overdub", false));
+        choice(loopInput, "Loop Input", { "Stereo", "Left", "Right" }, 0);
+        layout.add(floatParam(loopLate, "Loop Input Delay", { 0.0f, 500.0f, 0.1f }, 0.0f, "ms", 1));
+        layout.add(percentParam(loopLiveLevel, "Live Level", 0.0f)); // off: a mic by a speaker would howl
+        layout.add(percentParam(loopLiveYield, "Live Yield", 0.0f));
+        layout.add(percentParam(loopLiveReverb, "Live Reverb", 0.0f));
+        layout.add(percentParam(loopLiveEcho, "Live Echo", 0.0f));
+        layout.add(percentParam(loopTune, "Tune Amount", 0.0f));
+        layout.add(percentParam(loopTuneSlow, "Tune Slowness", d.tune.slowness));
+        choice(loopTuneFollow, "Tune To", follows, 0);
+        choice(loopReverbKind, "Loop Reverb Kind", { "Digital", "Vintage digital", "Clean tape", "Dirty tape" }, d.reverbQuality);
+        layout.add(percentParam(loopReverbSize, "Loop Reverb Size", d.reverbSize));
+        layout.add(percentParam(loopReverbLevel, "Loop Reverb Level", d.reverbLevel));
+        layout.add(percentParam(loopReverbYield, "Loop Reverb Yield", 0.0f));
+        choice(loopEchoTime, "Loop Echo Time", { "1/8", "1/8 dotted", "1/4", "1/4 dotted", "1/2" }, 1);
+        layout.add(percentParam(loopEchoFeedback, "Loop Echo Feedback", d.echoFeedback, 0.95f));
+        layout.add(percentParam(loopEchoLevel, "Loop Echo Level", d.echoLevel));
+        layout.add(percentParam(loopEchoYield, "Loop Echo Yield", 0.0f));
+        layout.add(floatParam(loopYieldDepth, "Loop Yield Depth", { 0.0f, 24.0f, 0.1f }, d.yieldDepthDb, "dB", 1));
+        layout.add(percentParam(loopYieldTime, "Loop Yield Time", d.yieldTime));
+    }
     return layout;
 }
 
@@ -1120,6 +1182,55 @@ sound::MixParams readMixParams(const juce::AudioProcessorValueTreeState& s)
     return m;
 }
 
+sound::LooperParams readLooperParams(const juce::AudioProcessorValueTreeState& s, float& lateMs, TuneFollow& follow)
+{
+    auto pick = [&s](const juce::String& id, int count) { return juce::jlimit(0, count - 1, static_cast<int>(load(s, id))); };
+    sound::LooperParams l;
+    for (int k = 0; k < sound::kNumLoops; ++k)
+    {
+        auto& t = l.loops[static_cast<size_t>(k)];
+        t.level = load(s, laneId(loopLevel, k));
+        t.mute = load(s, laneId(loopMute, k)) > 0.5f;
+        t.yield = load(s, laneId(loopYield, k));
+        t.reverb = load(s, laneId(loopReverb, k));
+        t.echo = load(s, laneId(loopEcho, k));
+        t.repeats = load(s, laneId(loopRepeats, k));
+        t.wear = load(s, laneId(loopWear, k));
+        t.speed = kLoopSpeeds[pick(laneId(loopSpeed, k), 3)];
+        t.reverse = load(s, laneId(loopReverse, k)) > 0.5f;
+        for (int slot = 0; slot < 2; ++slot)
+        {
+            const auto i = static_cast<size_t>(slot);
+            t.fx[i] = static_cast<sound::LoopFx>(pick(slotId(loopFx, k, slot), static_cast<int>(sound::LoopFx::Count)));
+            t.on[i] = load(s, slotId(loopFxOn, k, slot)) > 0.5f;
+            t.knob[i] = load(s, slotId(loopFxKnob, k, slot));
+        }
+    }
+    l.bars = kLoopBars[pick(loopLength, 6)];
+    l.overdub = static_cast<sound::Overdub>(pick(loopDub, static_cast<int>(sound::Overdub::Count)));
+    l.straightOn = load(s, loopStraightOn) > 0.5f;
+    l.inputChannel = pick(loopInput, 3);
+    lateMs = load(s, loopLate);
+    l.liveLevel = load(s, loopLiveLevel);
+    l.liveYield = load(s, loopLiveYield);
+    l.liveReverb = load(s, loopLiveReverb);
+    l.liveEcho = load(s, loopLiveEcho);
+    l.tune.amount = load(s, loopTune);
+    l.tune.slowness = load(s, loopTuneSlow);
+    follow = static_cast<TuneFollow>(pick(loopTuneFollow, static_cast<int>(TuneFollow::Count)));
+    l.reverbQuality = pick(loopReverbKind, 4);
+    l.reverbSize = load(s, loopReverbSize);
+    l.reverbLevel = load(s, loopReverbLevel);
+    l.reverbYield = load(s, loopReverbYield);
+    l.echoBeats = kLoopEchoBeats[pick(loopEchoTime, 5)];
+    l.echoFeedback = load(s, loopEchoFeedback);
+    l.echoLevel = load(s, loopEchoLevel);
+    l.echoYield = load(s, loopEchoYield);
+    l.yieldDepthDb = load(s, loopYieldDepth);
+    l.yieldTime = load(s, loopYieldTime);
+    return l;
+}
+
 sound::RingsParams readRingsParams(const juce::AudioProcessorValueTreeState& s)
 {
     sound::RingsParams r;
@@ -1171,7 +1282,8 @@ void registerParameterTargets(const juce::AudioProcessor& processor)
     std::call_once(once, [&processor] {
     auto& table = targetTable();
     static const char* const excluded[] = { "modTgt", "modAmt", "macTgt", "macAmt", "lfoTgt", "lfoAmt", "note", "chan", "arpChan", "arpShift", "chChan", "chShift",
-                                            "kitOn", "freeRun", "partSolo", "sepOuts", "chLoop", "chFrozen", "clkOut", "laneCc", "laneCcCh" };
+                                            "kitOn", "freeRun", "partSolo", "sepOuts", "chLoop", "chFrozen", "clkOut", "laneCc", "laneCcCh",
+                                            "loopLength", "loopDub", "loopThen", "loopInput", "loopLate", "loopFx", "loopTuneTo", "loopRevKind", "loopEchoTime" };
     for (auto* param : processor.getParameters())
         if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(param))
         {

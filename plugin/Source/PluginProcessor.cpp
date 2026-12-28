@@ -190,6 +190,9 @@ void GristoProcessor::readSettings()
     c.beads = p::readBeadsParams(state);
     c.rings = p::readRingsParams(state);
     c.character = p::readCharacterParams(state);
+    float lateMs = 0.0f;
+    c.loops = p::readLooperParams(state, lateMs, c.tuneFollow);
+    c.loops.latencySamples = juce::roundToInt(lateMs * 0.001 * sampleRate_);
 }
 
 void GristoProcessor::applyParameterModulation(std::int64_t step, bool playing)
@@ -296,11 +299,71 @@ void GristoProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     engine_.reset();
     sound_.prepare(sampleRate);
     liveInput.prepare(sampleRate, samplesPerBlock, getMainBusNumInputChannels() > 0);
+    {
+        const juce::ScopedLock lock(looperLock_);
+        blockSize_ = std::max(1, samplesPerBlock);
+        if (looperOwner_ != nullptr)
+            looperOwner_->prepare(sampleRate, blockSize_); // the loops stay, unless the sample rate changed
+    }
     events_.clear();
     events_.reserve(static_cast<size_t>(std::max(512, samplesPerBlock)));
     freePpq_ = 0.0;
     wasFreeRunning_ = false;
     paramGeneration_.fetch_add(1); // read everything afresh
+}
+
+void GristoProcessor::useLoops()
+{
+    const juce::ScopedLock lock(looperLock_);
+    if (looperOwner_ != nullptr)
+        return;
+    auto made = std::make_unique<gristo::sound::Looper>();
+    made->prepare(sampleRate_, blockSize_);
+    looperOwner_ = std::move(made);
+    looper_.store(looperOwner_.get(), std::memory_order_release);
+}
+
+void GristoProcessor::loopAction(int action, int arg)
+{
+    useLoops();
+    auto& l = *looper();
+    const int loop = juce::jlimit(0, gristo::sound::kNumLoops - 1, arg);
+    switch (action)
+    {
+        case ControlTarget::LoopPress: l.press(loop); break;
+        case ControlTarget::LoopOnce: l.once(loop); break;
+        case ControlTarget::LoopUndo: l.undo(loop); break;
+        case ControlTarget::LoopRedo: l.redo(loop); break;
+        case ControlTarget::LoopClear: l.clear(loop); break;
+        case ControlTarget::LoopKeep: l.keep(-1, arg); break;
+        default: break;
+    }
+}
+
+// The loops and the voice, on top of the mix (which they can hear, to make room for it).
+void GristoProcessor::playLoops(const gristo::BlockInfo& block, bool hasInput, float* left, float* right)
+{
+    auto* loops = looper();
+    if (loops == nullptr || right == nullptr)
+        return;
+    auto params = settings_.loops;
+    params.source = hasInput || isDigitoneEdition() ? gristo::sound::LoopSource::Input : gristo::sound::LoopSource::Gristo;
+    if (params.tune.amount > 0.0f)
+    {
+        const auto chord = engine_.chordPositionAt(static_cast<std::int64_t>(std::floor(block.ppqStart * gristo::kStepsPerBeat)));
+        const auto to = gristo::tuneNotes(settings_.engine.chords, chord.cell, block.playing && chord.valid, settings_.tuneFollow);
+        params.tune.notes = to.notes;
+        params.tune.strong = to.strong;
+    }
+    loops->setParams(params);
+    // A host may send more than it promised: then in pieces.
+    for (int at = 0; at < block.numSamples; at += blockSize_)
+    {
+        const int n = std::min(blockSize_, block.numSamples - at);
+        const bool heard = hasInput && at == 0; // the kept input is one block long
+        loops->process({ block.playing, block.ppqStart + at * block.bpm / (60.0 * sampleRate_), block.bpm }, heard ? liveInput.left() : nullptr,
+                       heard ? liveInput.right() : nullptr, left + at, right + at, n);
+    }
 }
 
 gristo::BlockInfo GristoProcessor::transportFor(int numSamples)
@@ -633,6 +696,7 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         }
     }
     renderWithSteps(numSamples);
+    playLoops(block, hasInput, left, right);
     if (hasInput)
         liveInput.render(buffer.getWritePointer(0), buffer.getWritePointer(1), numSamples);
 
@@ -1167,6 +1231,7 @@ void GristoProcessor::getStateInformation(juce::MemoryBlock& destData)
     tree.removeChild(tree.getChildWithName("MIDIMAP"), nullptr);
     tree.appendChild(controls.toTree(), nullptr);
     tree.setProperty("diceLocks", diceLocks.load(), nullptr);
+    tree.setProperty("loops", looper() != nullptr, nullptr);
     if (auto xml = tree.createXml())
         copyXmlToBinary(*xml, destData);
 }
@@ -1226,6 +1291,8 @@ void GristoProcessor::setStateInformation(const void* data, int sizeInBytes)
             readSamples(tree);
             controls.fromTree(tree.getChildWithName("MIDIMAP"));
             diceLocks.store(static_cast<int>(tree.getProperty("diceLocks", 0)));
+            if (static_cast<bool>(tree.getProperty("loops", false)))
+                useLoops(); // listening from the start, as when it was saved
             lastSnapshot_ = presets.captureSnapshot(); // opening a project isn't an undo step
             undo_.clear();
             redo_.clear();
@@ -1586,6 +1653,8 @@ void GristoProcessor::applyControl(const ControlTarget& t, float value, bool fro
                 undo();
             else if (t.action == ControlTarget::Redo)
                 redo();
+            else
+                loopAction(t.action, t.arg);
             break;
         default: break;
     }
@@ -1703,6 +1772,11 @@ void GristoProcessor::loadControllerLayout(int layout, int channel)
 void GristoProcessor::timerCallback()
 {
     controls.drain([this](const ControlTarget& target, float value, bool fromNote) { applyControl(target, value, fromNote); });
+    if (auto* loops = looper(); loops != nullptr && loops->takeGuarded())
+    {
+        setValue(p::loopLiveLevel, 0.0f);
+        liveGuarded.store(true);
+    }
 
     // Scenes: recall at once when stopped, else just before the next bar line.
     const bool playing = displayPlaying.load();

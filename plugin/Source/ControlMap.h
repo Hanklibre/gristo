@@ -13,7 +13,8 @@
 struct ControlTarget
 {
     enum Kind { None = 0, Param, Toggle, Set, SetXY, Action };
-    enum ActionId { Scene = 0, Mutate, Catch, Undo, Redo };
+    // Saved by number: only add at the end. The loops' take the loop as `arg` (Keep: the bars).
+    enum ActionId { Scene = 0, Mutate, Catch, Undo, Redo, LoopPress, LoopOnce, LoopUndo, LoopRedo, LoopClear, LoopKeep };
     int kind = None;
     juce::String paramA, paramB; // parameter ids
     float valueA = 0.0f, valueB = 0.0f; // Set / SetXY: plain values

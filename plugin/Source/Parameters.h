@@ -3,6 +3,8 @@
 #include <atomic>
 #include <gristo/Engine.h>
 #include <gristo/Macros.h>
+#include <gristo/Tuning.h>
+#include <gristo/sound/Looper.h>
 #include <gristo/sound/Sound.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -298,6 +300,46 @@ inline const juce::String clockOut = "clkOut";
 inline const juce::String laneCc = "laneCc";
 inline const juce::String laneCcChannel = "laneCcCh";
 
+// The loop station (see gristo/sound/Looper.h): per loop, laneId(id, loop).
+inline const juce::String loopLevel = "loopLevel";
+inline const juce::String loopMute = "loopMute";
+inline const juce::String loopYield = "loopYield";
+inline const juce::String loopReverb = "loopReverb";
+inline const juce::String loopEcho = "loopEcho";
+inline const juce::String loopRepeats = "loopRepeats";
+inline const juce::String loopWear = "loopWear";
+inline const juce::String loopSpeed = "loopSpeed";
+inline const juce::String loopReverse = "loopReverse";
+inline const juce::String loopFx = "loopFx"; // the two changers, slotId(id, loop, slot)
+inline const juce::String loopFxOn = "loopFxOn";
+inline const juce::String loopFxKnob = "loopFxKnob";
+// ... and once for all of them
+inline const juce::String loopLength = "loopLength";
+inline const juce::String loopDub = "loopDub";
+inline const juce::String loopStraightOn = "loopThen";
+inline const juce::String loopInput = "loopInput"; // which side of the input
+inline const juce::String loopLate = "loopLate";   // how late the input arrives, in ms
+inline const juce::String loopLiveLevel = "loopLive";
+inline const juce::String loopLiveYield = "loopLiveYield";
+inline const juce::String loopLiveReverb = "loopLiveRev";
+inline const juce::String loopLiveEcho = "loopLiveEcho";
+inline const juce::String loopTune = "loopTune";
+inline const juce::String loopTuneSlow = "loopTuneSlow";
+inline const juce::String loopTuneFollow = "loopTuneTo";
+inline const juce::String loopReverbKind = "loopRevKind";
+inline const juce::String loopReverbSize = "loopRevSize";
+inline const juce::String loopReverbLevel = "loopRevLevel";
+inline const juce::String loopReverbYield = "loopRevYield";
+inline const juce::String loopEchoTime = "loopEchoTime";
+inline const juce::String loopEchoFeedback = "loopEchoFb";
+inline const juce::String loopEchoLevel = "loopEchoLevel";
+inline const juce::String loopEchoYield = "loopEchoYield";
+inline const juce::String loopYieldDepth = "loopYldDepth";
+inline const juce::String loopYieldTime = "loopYldTime";
+inline const int kLoopBars[] = { 0, 1, 2, 4, 8, 16 };                 // 0: until the next press
+inline const float kLoopSpeeds[] = { 0.5f, 1.0f, 2.0f };
+inline const float kLoopEchoBeats[] = { 0.5f, 0.75f, 1.0f, 1.5f, 2.0f };
+
 // Beads-style random modulation amounts
 inline const juce::String mapRandom = "mapRnd";
 inline const juce::String shuffleRandom = "shuffleRnd";
@@ -382,6 +424,9 @@ sound::BeadsParams readBeadsParams(const juce::AudioProcessorValueTreeState& sta
 sound::RingsParams readRingsParams(const juce::AudioProcessorValueTreeState& state);
 // Mutes (solo included: parts, Rings and Beads solo together) and the returns.
 sound::MixParams readMixParams(const juce::AudioProcessorValueTreeState& state);
+// The loops, all but where their sound comes from and what the tuning may land on (the
+// processor knows). `lateMs`: how late the input arrives.
+sound::LooperParams readLooperParams(const juce::AudioProcessorValueTreeState& state, float& lateMs, TuneFollow& follow);
 sound::CharacterParams readCharacterParams(const juce::AudioProcessorValueTreeState& state);
 
 } // namespace gristo::params
