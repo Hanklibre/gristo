@@ -457,6 +457,60 @@ private:
     int selected_ = 0;
 };
 
+// One loop: its waveform with the playhead; a press records, plays or overdubs (on the
+// way down: what a finger means happens when it lands). Under it the layers, one block
+// each: a tap goes back or forward to that one.
+class LoopPad : public juce::Component
+{
+public:
+    static constexpr int kLayerRow = 24;
+    struct State
+    {
+        gristo::sound::LoopState state = gristo::sound::LoopState::Empty;
+        int bars = 0, layers = 0, kept = 0, aim = 0; // aim: the bars being recorded, 0 = until pressed
+        float position = 0.0f;
+        bool last = false, playing = false, muted = false;
+        std::array<float, gristo::sound::kLoopWaveBins> wave {};
+    };
+    void update(const State& state);
+    std::function<void()> onPress;
+    std::function<void(int layers)> onLayer;
+    void paint(juce::Graphics&) override;
+    void mouseDown(const juce::MouseEvent&) override;
+
+private:
+    juce::Rectangle<int> layerArea(int layer) const;
+    State s_;
+};
+
+// A switch for playing: it acts on the way down, and one that is held springs back when
+// let go (an effect punched in or out for a moment).
+class HoldToggle : public juce::ToggleButton
+{
+public:
+    HoldToggle()
+    {
+        setClickingTogglesState(true);
+        setTriggeredOnMouseDown(true);
+    }
+    void mouseDown(const juce::MouseEvent& e) override
+    {
+        held_ = !e.mods.isPopupMenu();
+        if (held_)
+            juce::ToggleButton::mouseDown(e);
+    }
+    void mouseUp(const juce::MouseEvent& e) override
+    {
+        juce::ToggleButton::mouseUp(e);
+        if (held_ && e.getLengthOfMousePress() > 350)
+            setToggleState(!getToggleState(), juce::sendNotification);
+        held_ = false;
+    }
+
+private:
+    bool held_ = false;
+};
+
 // One ring's steps in a line, to edit them: the top row sets and clears steps (drag to
 // paint), the bars below draw the edit mode's value (velocity, chance, nudge, repeats).
 class StepLane : public juce::Component

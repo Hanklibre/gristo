@@ -319,6 +319,7 @@ GristoView::GristoView(GristoProcessor& proc)
     setupBeads();
     setupRings();
     setupMixer();
+    setupLoops();
     setupPads();
     setupVoicePage();
     if (digitone_)
@@ -1326,6 +1327,7 @@ void GristoView::timerCallback()
     updateModulationPanel();
     updateVoicePage();
     updateMixer();
+    updateLoops();
     updatePads();
     if (lfoView_.isVisible())
         lfoView_.repaint();
@@ -1485,11 +1487,11 @@ void GristoView::setEditMode(bool edit)
 
 void GristoView::setupPartStrip()
 {
-    for (int part = 0; part <= kMixerPart; ++part)
+    for (int part = 0; part <= kLoopsPart; ++part)
     {
         auto& b = partSelect_[part];
         const bool master = part >= gristo::kNumParts;
-        b.setButtonText(part == kMixerPart ? "Mixer" : part == kRingsPart ? "Rings" : master ? (digitone_ ? "Digitone" : "FX / Beads") : gristo::partName(part));
+        b.setButtonText(part == kLoopsPart ? "Loops" : part == kMixerPart ? "Mixer" : part == kRingsPart ? "Rings" : master ? (digitone_ ? "Digitone" : "FX") : gristo::partName(part));
         b.setClickingTogglesState(true);
         b.setRadioGroupId(4713);
         b.setColour(juce::TextButton::buttonOnColourId, master ? colours::accent : partColour(part));
@@ -1507,8 +1509,9 @@ void GristoView::setupPartStrip()
             setEditMode(editMode_ || master);
         };
         addAndMakeVisible(b);
-        setHelp(b, part == kMixerPart ? juce::String("Mixer") : part == kRingsPart ? juce::String("Rings") : master ? juce::String("FX / Beads") : juce::String(gristo::partName(part)),
-                part == kMixerPart ? "Every channel side by side: levels, mutes, solos and sends, with the delay and reverb returns. Beads sends can be taken before the fader."
+        setHelp(b, part == kLoopsPart ? juce::String("Loops") : part == kMixerPart ? juce::String("Mixer") : part == kRingsPart ? juce::String("Rings") : master ? juce::String("FX / Beads") : juce::String(gristo::partName(part)),
+                part == kLoopsPart ? "Four loops that keep the song's bars, with layers, repeats that fade and changers you can print; the live input and its tuning."
+                : part == kMixerPart ? "Every channel side by side: levels, mutes, solos and sends, with the delay and reverb returns. Beads sends can be taken before the fader."
                 : part == kRingsPart ? "Mutable Instruments' Rings: a resonator (modal, strings, FM) strummed by the notes of an arp or the chords, so it plays in the song's key."
                 : master ? "Reverb, delay, output settings, and Beads: a granular processor fed by the synths and gated by the drums."
                          : "Selects this part. Edit (top right) shows its detailed controls.");
@@ -1872,7 +1875,7 @@ int GristoView::pageOfPart(int part)
         return 0;
     if (part < gristo::kChordVoice)
         return 1 + part - gristo::kNumVoices;
-    return part == gristo::kChordVoice ? kChordsPage : part == kRingsPart ? kRingsPage : part == kMixerPart ? kMixerPage : kMasterPage;
+    return part == gristo::kChordVoice ? kChordsPage : part == kRingsPart ? kRingsPage : part == kMixerPart ? kMixerPage : part == kLoopsPart ? kLoopsPage : kMasterPage;
 }
 
 void GristoView::dragMidi(int part)
@@ -2019,7 +2022,7 @@ void GristoView::fillTargetMenu(juce::ComboBox& box)
         order.add(gristo::voiceName(v));
     for (int a = 0; a < gristo::kNumArps; ++a)
         order.add("Arp " + juce::String(a + 1));
-    order.addArray({ "Chords", "Kit", "Delay and reverb", "Beads", "Rings", "Other" });
+    order.addArray({ "Chords", "Kit", "Delay and reverb", "Beads", "Rings", "Loops", "Other" });
     std::vector<juce::PopupMenu> menus(static_cast<size_t>(order.size()));
     static const juce::StringArray soundGroups { "Kit", "Delay and reverb", "Beads", "Rings" };
     static const juce::StringArray soundBases { "dirt", "grit", "space", "alive", "lvl", "dYield" };
@@ -2087,6 +2090,11 @@ void GristoView::fillTargetMenu(juce::ComboBox& box)
             add("Beads", t);
         else if (base.startsWith("rng"))
             add("Rings", t);
+        else if (base.startsWith("loop"))
+        {
+            if (digitone_ || !(base.startsWith("loopLive") || base.startsWith("loopTune"))) // the live input's: not here
+                add("Loops", t);
+        }
         else if (base.startsWith("dly") || base.startsWith("rev") || base.startsWith("fx"))
             add("Delay and reverb", t);
         else
@@ -2187,6 +2195,10 @@ void GristoView::showPage(int page)
         c->setVisible(page == kMixerPage);
     for (auto* c : voicePageComponents())
         c->setVisible(page == kVoicePage);
+    for (auto* c : loopsPageComponents())
+        c->setVisible(page == kLoopsPage);
+    if (page == kLoopsPage)
+        processor_.useLoops();
     addChord_.setVisible(page == kChartPage || page == kChordsPage);
     if (page == kChordsPage)
         updateChordPageLayout(p::readEngineParams(processor_.state, processor_.modPoints).chords);
@@ -2462,6 +2474,8 @@ void GristoView::paint(juce::Graphics& g)
     }
     else if (page_ == kVoicePage)
         paintVoicePage(g);
+    else if (page_ == kLoopsPage)
+        paintLoopsPage(g);
     else if (page_ == kRingsPage)
     {
         drawPanel(g, { px, py, kPageW, kPageH }, "Rings  -  a resonator strummed by a part's notes, in the song's key");
@@ -2613,9 +2627,10 @@ void GristoView::resized()
         partSolo_[part].button.setBounds(126, y + 4, 24, 24);
         partLevel_[part].slider.setBounds(152, y, 36, 32);
     }
-    partSelect_[gristo::kNumParts].setBounds(18, partRowY(gristo::kNumParts), 72, 28);
-    partSelect_[kRingsPart].setBounds(93, partRowY(gristo::kNumParts), 46, 28);
-    partSelect_[kMixerPart].setBounds(142, partRowY(gristo::kNumParts), 46, 28);
+    partSelect_[gristo::kNumParts].setBounds(16, partRowY(gristo::kNumParts), 32, 28);
+    partSelect_[kRingsPart].setBounds(50, partRowY(gristo::kNumParts), 44, 28);
+    partSelect_[kMixerPart].setBounds(96, partRowY(gristo::kNumParts), 45, 28);
+    partSelect_[kLoopsPart].setBounds(143, partRowY(gristo::kNumParts), 46, 28);
     for (int m = 0; m < gristo::kNumMacros; ++m)
         macros_[m].slider.setBounds(18 + (m % 4) * 44, kMacroY + (m / 4) * 38 - 4, 36, 32);
 
@@ -2756,6 +2771,7 @@ void GristoView::resized()
     placeSmallKnob(spaceDepth_, px + kPageW - 132, py + kPageH - 58);
     placeSmallKnob(spaceTime_, px + kPageW - 72, py + kPageH - 58);
     mixerNote_.setBounds(px + 16, py + kPageH - 44, kPageW - 32 - 300, 36);
+    layoutLoopsPage();
     // Rings page
     {
         const int ry = py + 34;

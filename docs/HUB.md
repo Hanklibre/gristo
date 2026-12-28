@@ -25,12 +25,15 @@ at once, which can't be counted on. Rejected.
 ## Steps
 
 1. **Connection test** (built): Setup > Audio input. `LiveInput` in `sound/`.
-2. **Looper**: four tracks, on the bar, overdub, undo, and "keep the last 4 / 8 bars" from
-   an input that is always being recorded. Moved back by the measured delay. The tempo is
-   locked while loops hold audio.
-3. **Tuning**: amount and speed; follows the chord sounding, not only the scale, so the
-   raised note of a V7 is a note to land on. Our own code: the open ones found are GPL.
+2. **Looper** (built): the Loops page. `Looper` in `sound/`, after the Blooper: the input is
+   always being recorded, so recording is a decision about what was already heard. Moved
+   back by the measured delay (`loopLate`). A tempo change bends the loops instead of being
+   locked out. Still to come: saving the loops, the user's own reverb and effects from Wayward.
+3. **Tuning** (built): `tuneNotes` in `core/` says which notes, `Tuner` in `sound/` goes
+   there. It follows the chord sounding, not only the scale. Our own code: the open ones
+   found are GPL.
 4. **Controllers**: Digitone layouts for the APC40 and the Launch Control XL (today's have
    sound knobs the edition doesn't use), with the looper on the APC40's buttons and lights.
 
-Steps 2 and 3 belong in the shared code, so the full Gristo can have them too.
+Steps 2 and 3 are shared code: the full Gristo has the Loops page too, made of its own
+sound (it has no audio input, so no voice to tune).

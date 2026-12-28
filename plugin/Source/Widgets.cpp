@@ -2239,6 +2239,123 @@ void CircleView::mouseUp(const juce::MouseEvent&)
 }
 
 // ---------------------------------------------------------------------------------
+// Loops
+
+void LoopPad::update(const State& state)
+{
+    const bool same = state.state == s_.state && state.bars == s_.bars && state.layers == s_.layers && state.kept == s_.kept
+                      && state.aim == s_.aim && state.last == s_.last && state.playing == s_.playing && state.muted == s_.muted
+                      && std::abs(state.position - s_.position) < 0.002f && state.wave == s_.wave;
+    s_ = state;
+    if (!same)
+        repaint();
+}
+
+juce::Rectangle<int> LoopPad::layerArea(int layer) const
+{
+    const auto row = getLocalBounds().removeFromBottom(kLayerRow - 4);
+    const int n = std::max(1, s_.kept), x0 = row.getWidth() * layer / n, x1 = row.getWidth() * (layer + 1) / n;
+    return { row.getX() + x0, row.getY(), x1 - x0 - 2, row.getHeight() };
+}
+
+void LoopPad::paint(juce::Graphics& g)
+{
+    using L = gristo::sound::LoopState;
+    const auto pad = getLocalBounds().withTrimmedBottom(kLayerRow).toFloat();
+    const juce::Colour play(0xff81c784);
+    const auto colour = s_.state == L::Recording ? colours::hot : s_.state == L::Overdubbing || s_.state == L::Armed ? colours::accent
+                      : s_.state == L::Playing && !s_.muted ? play : colours::dim;
+    const bool taking = s_.state == L::Recording;
+    g.setColour(colours::background);
+    g.fillRoundedRectangle(pad, 8.0f);
+    if (s_.state != L::Empty)
+    {
+        g.setColour(colour.withAlpha(taking ? 0.22f : 0.10f));
+        g.fillRoundedRectangle(pad, 8.0f);
+    }
+    const auto inner = pad.reduced(8.0f, 6.0f).withTrimmedTop(20.0f);
+    if (taking) // how much of it is in
+    {
+        if (s_.aim > 0)
+        {
+            g.setColour(colour.withAlpha(0.45f));
+            g.fillRoundedRectangle(inner.withWidth(inner.getWidth() * s_.position).reduced(0.0f, inner.getHeight() * 0.3f), 3.0f);
+        }
+    }
+    else if (s_.bars > 0 && s_.state != L::Empty && s_.state != L::Armed)
+    {
+        const float w = inner.getWidth() / static_cast<float>(s_.wave.size());
+        g.setColour(colour.withAlpha(0.8f));
+        for (size_t k = 0; k < s_.wave.size(); ++k)
+        {
+            const float h = std::max(1.5f, std::min(1.0f, std::sqrt(s_.wave[k])) * inner.getHeight());
+            g.fillRect(inner.getX() + static_cast<float>(k) * w, inner.getCentreY() - h * 0.5f, std::max(1.0f, w - 0.7f), h);
+        }
+        g.setColour(colours::outline.brighter(0.2f));
+        for (int bar = 1; bar < s_.bars; ++bar)
+            g.fillRect(inner.getX() + inner.getWidth() * static_cast<float>(bar) / static_cast<float>(s_.bars), inner.getBottom() - 4.0f, 1.0f, 4.0f);
+        if (s_.playing)
+        {
+            g.setColour(colours::text);
+            g.fillRect(inner.getX() + inner.getWidth() * s_.position - 1.0f, inner.getY() - 2.0f, 2.0f, inner.getHeight() + 4.0f);
+        }
+    }
+    auto line = pad.reduced(10.0f, 4.0f).withHeight(20.0f);
+    juce::String text;
+    switch (s_.state)
+    {
+        case L::Empty: text = {}; break;
+        case L::Armed: text = s_.playing ? "Waits for the bar" : "Starts with Play"; break;
+        case L::Recording: text = "Recording"; break;
+        case L::Playing: text = s_.muted ? "Muted" : s_.playing ? "Playing" : "Ready"; break;
+        case L::Overdubbing: text = s_.last ? "One round" : "Overdub"; break;
+    }
+    g.setFont(juce::FontOptions(12.5f, juce::Font::bold));
+    if (s_.state == L::Empty)
+    {
+        g.setColour(colours::dim);
+        g.drawText(s_.kept > 0 ? "Cleared (Undo)" : "Tap to record", pad, juce::Justification::centred);
+    }
+    else
+    {
+        g.setColour(colour.brighter(0.2f));
+        g.drawText(text, line, juce::Justification::centredLeft);
+        g.setColour(colours::text);
+        const auto bars = juce::String(std::max(1, s_.bars));
+        g.drawText(s_.state == L::Armed ? juce::String() : taking && s_.aim > 0 ? bars + " / " + juce::String(s_.aim) : bars + (s_.bars == 1 ? " bar" : " bars"),
+                   line, juce::Justification::centredRight);
+    }
+    g.setColour(s_.state == L::Empty ? colours::outline : colour.withAlpha(0.7f));
+    g.drawRoundedRectangle(pad.reduced(0.75f), 8.0f, 1.5f);
+
+    for (int layer = 0; layer < s_.kept && s_.state != L::Empty; ++layer)
+    {
+        const auto r = layerArea(layer).toFloat();
+        const bool on = layer < s_.layers;
+        g.setColour(on ? colour.withAlpha(0.55f) : colours::surface);
+        g.fillRoundedRectangle(r, 3.0f);
+        g.setColour(on ? colours::text : colours::dim);
+        g.setFont(juce::FontOptions(10.5f));
+        g.drawText(juce::String(layer + 1), r, juce::Justification::centred);
+    }
+}
+
+void LoopPad::mouseDown(const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu())
+        return; // MIDI learn
+    if (e.y >= getHeight() - kLayerRow)
+    {
+        for (int layer = 0; layer < s_.kept; ++layer)
+            if (layerArea(layer).expanded(1, 4).contains(e.getPosition()) && onLayer)
+                onLayer(layer + 1);
+        return;
+    }
+    if (onPress)
+        onPress();
+}
+
+// ---------------------------------------------------------------------------------
 // Variations
 
 VariationBar::VariationBar()

@@ -164,9 +164,10 @@ private:
     static constexpr int kChordsPage = 1 + gristo::kNumArps;
     static constexpr int kMasterPage = 2 + gristo::kNumArps; // pages: 0 = drums, 1..3 = arps, chords, master
     // Part strip: the ten parts and Master / FX; the selected one fills the page.
-    juce::TextButton partSelect_[gristo::kNumParts + 3]; // the parts, FX / Beads, Rings, Mixer
+    juce::TextButton partSelect_[gristo::kNumParts + 4]; // the parts, FX / Beads, Rings, Mixer, Loops
     static constexpr int kRingsPart = gristo::kNumParts + 1;
     static constexpr int kMixerPart = gristo::kNumParts + 2;
+    static constexpr int kLoopsPart = gristo::kNumParts + 3;
     Toggle partMute_[gristo::kNumParts], partSolo_[gristo::kNumParts], separateOuts_;
     Knob partLevel_[gristo::kNumParts];
     Toggle partOn_[gristo::kNumParts - gristo::kNumVoices]; // the arps' and the chords' on switch, in the strip
@@ -303,6 +304,7 @@ private:
     static constexpr int kCirclesPage = kChartPage + 1;
     // The Vintage voice: a whole classic panel for one synth part at a time.
     static constexpr int kVoicePage = kCirclesPage + 1;
+    static constexpr int kLoopsPage = kVoicePage + 1;
     static constexpr int kVintageKnobCount = 26; // p::vintageKnobs()
     std::array<Knob, kVintageKnobCount> vtKnobs_;
     Knob vtCutoff_, vtReso_, vtEnv_, vtAttack_, vtRelease_, vtGlide_, vtUnison_;
@@ -347,6 +349,38 @@ private:
     juce::Label mixerNote_;
     void setupMixer();
     std::vector<juce::Component*> mixerPageComponents();
+    // Loops page (EditorLoops.cpp)
+    struct LoopStrip
+    {
+        LoopPad pad;
+        juce::TextButton undo, redo, once, clear;
+        struct Changer
+        {
+            Choice fx;
+            Knob knob;
+            HoldToggle on;
+            std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> attachment;
+            int shown = -1; // the changer its text was last written for
+        };
+        std::array<Changer, 2> changers;
+        Knob repeats, wear, reverb, echo, level, yield;
+        Choice speed;
+        Toggle reverse, mute;
+    };
+    std::array<LoopStrip, gristo::sound::kNumLoops> loopStrips_;
+    Choice loopLength_, loopDub_, loopInput_, tuneFollow_, loopRevKind_, loopEchoTime_;
+    Toggle loopStraightOn_;
+    std::array<juce::TextButton, 4> loopKeep_;
+    Knob liveLevel_, liveYield_, liveReverb_, liveEcho_, tuneAmount_, tuneSlow_;
+    Knob loopRevSize_, loopRevLevel_, loopRevYield_, loopEchoFeedback_, loopEchoLevel_, loopEchoYield_, loopYieldDepth_, loopYieldTime_;
+    juce::Label tuneNote_;
+    juce::TextButton loopInputButton_;
+    std::array<float, gristo::sound::kNumLoops * gristo::sound::kSpaceBands> loopCuts_ {}; // dB, as last drawn
+    void setupLoops();
+    std::vector<juce::Component*> loopsPageComponents();
+    void layoutLoopsPage();
+    void paintLoopsPage(juce::Graphics& g);
+    void updateLoops();
     // FX page: the delay as its own effect
     Choice delayType_;
     Knob delayAge_;

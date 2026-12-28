@@ -27,6 +27,7 @@ set(GRISTO_PLUGIN_SOURCES
     Source/EditorPads.cpp
     Source/EditorCircles.cpp
     Source/EditorFxPages.cpp
+    Source/EditorLoops.cpp
     Source/EditorSound.cpp
     Source/PluginProcessor.cpp
     Source/Widgets.cpp)

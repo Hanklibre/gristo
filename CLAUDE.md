@@ -12,7 +12,9 @@ it true when the architecture changes.
    are its parts. Randomness only via `rnd::hash(seed, stream, ...)`: the same
    parameters and seed always give the same output (the golden tests pin this).
 2. **`sound/`: the built-in sounds** (`SoundEngine`: drums, synths, effects, Beads,
-   Rings). Real-time code; no JUCE either.
+   Rings) and the loop station (`Looper`, `Tuner`, `LiveInput`). Real-time code; no JUCE
+   either. The looper runs after the mix, in both editions; a loop's place is computed from
+   the song position, never counted.
 3. **`plugin/Source/`: state and host.** `Parameters.*` (the parameter tree and the
    lock-free readers `readEngineParams` etc.), `PluginProcessor.*` (processBlock, undo,
    scenes, A/B, presets, MIDI). Things that are not parameters (drawn lanes, hand step
@@ -20,7 +22,8 @@ it true when the architecture changes.
    state, presets and snapshots.
 4. **UI**: `PluginEditor.*` (the view: top bar, part strip, help, page switching, paint
    and resized), one file per page's setup and updates (`EditorChords.cpp`,
-   `EditorCircles.cpp`, `EditorArps.cpp`, `EditorSound.cpp`, `EditorFxPages.cpp`; the
+   `EditorCircles.cpp`, `EditorArps.cpp`, `EditorSound.cpp`, `EditorFxPages.cpp`,
+   `EditorLoops.cpp`; the
    shared layout grid in `EditorLayout.h`) and `Widgets.*` (custom components), drawn
    from a 30 Hz timer that reads parameters and the processor's display atomics. The UI
    never touches the live engine; it runs its own preview engine for drawing.
@@ -47,6 +50,8 @@ the engine, not in callers.
 - **State**: `stateVersion` is saved; new stores must load from older states (missing ->
   defaults) and ride along in snapshots (scenes, undo, A/B) as `stepEdits` and
   `circleSteps` do.
+- **Loops**: parameters starting with `loop` are the performance, not the song: they stay
+  out of presets, scenes and undo (`isRoutingParameter`).
 - **Determinism**: no `std::rand`, no time-based seeds in `core/`. A change that alters
   the grooves on purpose re-records `tests/GoldenTests.cpp` and says so in the commit.
 - **Comments say why** (the musical intent), not what. Musical names (`fill`, `lane`,
@@ -59,7 +64,7 @@ the engine, not in callers.
 
 ```
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j8
-./build/tests/gristo_tests                      # core + sound
+./build/tests/gristo_tests                      # core + sound ("<part> <parts>": one of several to run in parallel)
 cmake --build build-plugin -j8 && ./build-plugin/plugin/gristo_plugin_tests
 pluginval --strictness-level 10 --validate-in-process build-plugin/plugin/Gristo_artefacts/Release/VST3/Gristo.vst3
 ```

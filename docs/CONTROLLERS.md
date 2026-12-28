@@ -3,7 +3,7 @@
 Gristo reads controllers directly from its MIDI input. There are two ways to use one:
 
 * **MIDI learn.** Right-click (long-press on a tablet) any knob, switch, scene,
-  Mutate, Catch, Undo or Redo, choose *MIDI learn*, then move a knob or press a
+  Mutate, Catch, Undo or Redo, a loop's pad or buttons, or Keep, choose *MIDI learn*, then move a knob or press a
   button on the controller. *Forget MIDI* removes it. This works with anything
   that sends CCs or notes: Faderfox DJ2 / DX2, MS-20iC, a keyboard's knobs.
 * **Layouts.** The **MIDI** button in the top bar loads a ready-made layout for

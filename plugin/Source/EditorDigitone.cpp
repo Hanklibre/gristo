@@ -250,7 +250,8 @@ void GristoView::layoutDigitone()
 {
     const int px = kPageX, py = kPageY;
     setupButton_.setBounds(652, 8, 110, 28); // in the sounds' Level's place
-    partSelect_[gristo::kNumParts].setBounds(18, partRowY(gristo::kNumParts), 170, 28);
+    partSelect_[gristo::kNumParts].setBounds(18, partRowY(gristo::kNumParts), 84, 28);
+    partSelect_[kLoopsPart].setBounds(104, partRowY(gristo::kNumParts), 84, 28);
 
     // The routing gets a fifth row: what the lane moves on the Digitone.
     for (int s = 0; s < gristo::kModSlotsPerLane; ++s)

@@ -83,6 +83,34 @@ Stolperbeats-style groove engine and adds a groove-aware humanizer.
   arps), the arps on channels 1, 2 and 4 (3 is the chords) with an Out Shift each, plus the built-in
   sounds, so it makes sound straight away.
 
+### Loops: a loop station that follows the song, and a voice tuned to its chords
+
+The **Loops** tab in the part strip. In Gristo DN the loops are made of the audio input (the
+Digitone, a mic); in Gristo of its own sound. After Chase Bliss's Blooper, in its spirit
+and with none of its code.
+
+* **Four loops, on the bar.** Tap a pad: it records from the bar line, then plays; tap for
+  overdub, tap to stop overdubbing. A tap up to half a beat late still catches the whole
+  bar, because it always listens. **Keep** makes a loop of the bars you just played.
+  A loop's place comes from the song: it is in time after a stop, a jump or a new tempo
+  (which changes its pitch, as tape would).
+* **Layers:** the blocks under a pad; tap one to go back or forward to it. Undo, Redo,
+  Clear (Undo brings it back). **Repeats** below full makes old layers fade as you play new
+  ones, like a long echo; a loop that only plays never fades.
+* **Changers:** two per loop, from nine. The knob rests at 12 o'clock and does one thing to
+  each side: Filter (low, high), Speed (backwards, forwards, in octaves and fifths), Trim,
+  Stutter, Drops, Shuffle, Grit, Old memory, Echo. **On**: tap to switch, hold for a moment.
+  With Overdub on *Into the loop* what they do is printed; **Once** prints one round and stops.
+* **Wear, speed, reverse,** and lanes, LFOs and macros on every knob.
+* **A small mixer:** each loop and the live input have a level, sends to a reverb (Beads')
+  and an echo, and **Yield**: they give way to each other band by band, as in the Mixer.
+* **Tune** pulls the voice to the notes of the song: the key's, with the sounding chord
+  pulling harder, so over the V7 of a minor key the raised note is a note to land on. A
+  little nudges, all of it with Slowness at 0 is the robot.
+* Presets, scenes and Undo never touch the loops. **The loops themselves are not saved
+  with the project yet.** They take about 110 MB, from the first time the page is opened.
+* Every pad and button can be learned by a MIDI controller or a foot switch.
+
 ### Gristo DN: an edition for sequencing an Elektron Digitone
 
 A second app, **Gristo DN**, built from the same code: everything in Gristo that
@@ -131,7 +159,7 @@ and Gristo.
   timestamped (about a millisecond, not a whole buffer), and the clock and lane CCs
   are there too (off by default).
 
-* **Audio input** (Setup > Audio input; a test so far, for the looper to come): takes the
+* **Audio input** (Setup > Audio input), for the loops: takes the
   Digitone's sound, or a mic through its inputs, over the same USB cable. Meters, a
   five-second take to check for clicks, the delay out and back, and a report to copy. It is
   off whenever the app starts, and switches itself off if the tablet can't run audio both
