@@ -378,13 +378,23 @@ class SetupOverlay : public juce::Component
 {
 public:
     SetupOverlay(juce::AudioDeviceManager* manager, GristoProcessor& processor, std::function<void()> onDone)
-        : done_("Done")
+        : manager_(manager), processor_(processor), done_("Done")
     {
-        if (manager != nullptr)
+        audioIn_ = makeAudioInPanel(processor, manager, [this] { makeSelector(); });
+        addChildComponent(*audioIn_);
+        makeSelector();
+        for (auto* tab : { &connectTab_, &audioTab_ })
         {
-            selector_ = std::make_unique<juce::AudioDeviceSelectorComponent>(*manager, 0, 0, 1, 2, true, true, true, false);
-            addAndMakeVisible(*selector_);
+            tab->setClickingTogglesState(true);
+            tab->setRadioGroupId(1);
+            tab->setColour(juce::TextButton::buttonOnColourId, colours::accent);
+            tab->onClick = [this] {
+                help_.setVisible(connectTab_.getToggleState());
+                audioIn_->setVisible(audioTab_.getToggleState());
+            };
+            addAndMakeVisible(*tab);
         }
+        connectTab_.setToggleState(true, juce::dontSendNotification);
         done_.setColour(juce::TextButton::buttonColourId, colours::accent);
         done_.setColour(juce::TextButton::textColourOffId, colours::background);
         done_.onClick = std::move(onDone);
@@ -435,14 +445,33 @@ public:
         if (selector_ != nullptr)
         {
             auto left = r.removeFromLeft(r.getWidth() / 2);
-            selector_->setBounds(left.reduced(0, 0).removeFromTop(std::min(left.getHeight(), 520)));
+            selector_->setBounds(left.removeFromTop(std::min(left.getHeight(), 520)));
             r.removeFromLeft(16);
         }
+        auto tabs = r.removeFromTop(40);
+        connectTab_.setBounds(tabs.removeFromLeft(tabs.getWidth() / 2).reduced(0, 2).withTrimmedRight(4));
+        audioTab_.setBounds(tabs.reduced(0, 2).withTrimmedLeft(4));
+        r.removeFromTop(8);
         help_.setBounds(r);
+        audioIn_->setBounds(r);
     }
 
 private:
+    void makeSelector() // with the inputs listed only while the audio input is on
+    {
+        if (manager_ == nullptr)
+            return;
+        const int inputs = processor_.getMainBusNumInputChannels();
+        selector_ = std::make_unique<juce::AudioDeviceSelectorComponent>(*manager_, 0, inputs, 1, 2, true, true, true, false);
+        addAndMakeVisible(*selector_);
+        resized();
+    }
+
+    juce::AudioDeviceManager* manager_;
+    GristoProcessor& processor_;
     std::unique_ptr<juce::AudioDeviceSelectorComponent> selector_;
+    std::unique_ptr<juce::Component> audioIn_;
+    juce::TextButton connectTab_ { "Connect the Digitone" }, audioTab_ { "Audio input" };
     juce::TextEditor help_;
     juce::TextButton done_;
     juce::Label title_;

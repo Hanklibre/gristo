@@ -131,6 +131,12 @@ and Gristo.
   timestamped (about a millisecond, not a whole buffer), and the clock and lane CCs
   are there too (off by default).
 
+* **Audio input** (Setup > Audio input; a test so far, for the looper to come): takes the
+  Digitone's sound, or a mic through its inputs, over the same USB cable. Meters, a
+  five-second take to check for clicks, the delay out and back, and a report to copy. It is
+  off whenever the app starts, and switches itself off if the tablet can't run audio both
+  ways, so the sequencer is never held up by it. The plan: [docs/HUB.md](docs/HUB.md).
+
 ### An arp clock, Yield on the effects, and a tidier screen
 
 * **Arps: Stepped by** a clock instead of the drums: 1/1 to 1/32, with dotted and

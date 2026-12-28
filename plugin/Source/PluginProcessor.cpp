@@ -15,9 +15,17 @@ constexpr int kAuditionId = 4096; // audition notes: ids apart from the MIDI not
 constexpr int kStateVersion = 3; // 3: harmony map instead of chord slots, big knobs
 } // namespace
 
+// The Digitone edition can take audio in. The bus starts switched off, so the app opens
+// without asking for the microphone and an input that fails can't stop the sequencer.
+juce::AudioProcessor::BusesProperties GristoProcessor::inputsFor(gristo::params::Edition edition)
+{
+    BusesProperties buses;
+    return edition == gristo::params::Edition::Digitone ? buses.withInput("Input", juce::AudioChannelSet::stereo(), false) : buses;
+}
+
 GristoProcessor::GristoProcessor(gristo::params::Edition editionToUse)
     // Main mix, then one optional stereo output per part (see Separate Outputs).
-    : AudioProcessor(BusesProperties()
+    : AudioProcessor(inputsFor(editionToUse)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Kit", juce::AudioChannelSet::stereo(), false)
                          .withOutput("Arp 1", juce::AudioChannelSet::stereo(), false)
@@ -273,6 +281,8 @@ bool GristoProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
     const auto out = layouts.getMainOutputChannelSet();
     if (out != juce::AudioChannelSet::stereo() && out != juce::AudioChannelSet::mono())
         return false;
+    if (const auto in = layouts.getMainInputChannelSet(); !in.isDisabled() && in != juce::AudioChannelSet::stereo())
+        return false;
     for (int bus = 1; bus < layouts.outputBuses.size(); ++bus)
         if (!layouts.outputBuses[bus].isDisabled() && layouts.outputBuses[bus] != juce::AudioChannelSet::stereo())
             return false;
@@ -285,6 +295,7 @@ void GristoProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     sampleRate_ = sampleRate;
     engine_.reset();
     sound_.prepare(sampleRate);
+    liveInput.prepare(sampleRate, samplesPerBlock, getMainBusNumInputChannels() > 0);
     events_.clear();
     events_.reserve(static_cast<size_t>(std::max(512, samplesPerBlock)));
     freePpq_ = 0.0;
@@ -334,6 +345,9 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
+    const bool hasInput = getMainBusNumInputChannels() == 2 && buffer.getNumChannels() >= 2;
+    if (hasInput)
+        liveInput.capture(buffer.getReadPointer(0), buffer.getReadPointer(1), numSamples);
     buffer.clear();
     keyboardState.processNextMidiBuffer(midi, 0, numSamples, true); // on-screen keys join MIDI in
     refreshSettings(); // first: what the MIDI in means (pads, chord keys) follows the settings now
@@ -619,6 +633,8 @@ void GristoProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         }
     }
     renderWithSteps(numSamples);
+    if (hasInput)
+        liveInput.render(buffer.getWritePointer(0), buffer.getWritePointer(1), numSamples);
 
     for (int c = 0; c < gristo::sound::kSpaceChannels; ++c)
         for (int b = 0; b < gristo::sound::kSpaceBands; ++b)

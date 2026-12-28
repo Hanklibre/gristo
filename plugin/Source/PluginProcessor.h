@@ -3,6 +3,7 @@
 #include "Parameters.h"
 #include "ControlMap.h"
 #include "Presets.h"
+#include "gristo/sound/LiveInput.h"
 
 #include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -16,6 +17,9 @@ public:
     // The full Gristo, or the Digitone edition: MIDI only, the same editor without the sounds.
     const gristo::params::Edition edition;
     bool isDigitoneEdition() const { return edition == gristo::params::Edition::Digitone; }
+
+    // The Digitone edition's audio input (off until Setup switches it on; see EditorAudioIn.cpp).
+    gristo::sound::LiveInput liveInput;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -305,6 +309,7 @@ private:
     std::uint32_t seenGeneration_ = 0;
 
     gristo::Engine engine_;
+    static BusesProperties inputsFor(gristo::params::Edition edition);
     gristo::sound::SoundEngine sound_;
     bool soundWasOn_ = true;
     double lastBpm_ = 120.0;

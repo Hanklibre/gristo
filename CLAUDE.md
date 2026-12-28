@@ -28,7 +28,8 @@ it true when the architecture changes.
    `GRISTO_DIGITONE`) is the same editor and processor: `Edition` changes defaults and
    keeps the kit silent, and `EditorDigitone.cpp` hides the sound controls
    (`soundComponents()`: add new sound controls there) and adds the tracks, the lanes'
-   CC targets and Setup. A new sequencing feature shows up in both by itself.
+   CC targets and Setup (`EditorAudioIn.cpp`: its audio input, off at every start; see
+   `docs/HUB.md`). A new sequencing feature shows up in both by itself.
 
 Keep musical logic in `core/`: the UI and the processor ask, they don't compute grooves
 (pull complexity down). Odd cases (polymeter, clock dividers, locks, resets) belong in

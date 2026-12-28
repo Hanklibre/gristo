@@ -492,6 +492,9 @@ private:
 };
 
 // The Digitone edition's Setup: the MIDI and audio devices, and what to set on the Digitone.
+// Setup's audio input: switching it on safely, and testing the connection. Calls back
+// when the devices were reopened.
+std::unique_ptr<juce::Component> makeAudioInPanel(GristoProcessor&, juce::AudioDeviceManager*, std::function<void()> onDevices);
 std::unique_ptr<juce::Component> makeDigitoneSetup(GristoProcessor&, juce::AudioDeviceManager*, std::function<void()> onDone);
 
 // Hosts the view. Desktop: a fixed zoom chosen in the Size menu. Mobile: the view

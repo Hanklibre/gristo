@@ -1774,6 +1774,54 @@ TEST("plugin: the Digitone edition sends MIDI only, on a channel per track, with
     CHECK(run.unpaired == 0);
 }
 
+TEST("plugin: the Digitone edition's audio input is off to begin with, and on, changes nothing it sends")
+{
+    GristoProcessor full;
+    CHECK(full.getBusCount(true) == 0);
+    std::array<std::vector<std::pair<int, std::vector<juce::uint8>>>, 2> sent;
+    for (const bool on : { false, true })
+    {
+        GristoProcessor dn(p::Edition::Digitone);
+        CHECK(dn.getMainBusNumInputChannels() == 0);
+        if (on)
+        {
+            auto layout = dn.getBusesLayout();
+            layout.inputBuses.getReference(0) = juce::AudioChannelSet::stereo();
+            CHECK(dn.setBusesLayout(layout));
+        }
+        setParam(dn, p::chordKey, 0.0f);
+        setParam(dn, p::freeRun, 1.0f);
+        dn.prepareToPlay(48000.0, 256);
+        juce::AudioBuffer<float> buffer(2, 256);
+        float out = 0.0f;
+        for (int b = 0; b < 600; ++b)
+        {
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < 256; ++i)
+                    buffer.setSample(ch, i, 0.4f * std::sin(0.05f * static_cast<float>(b * 256 + i)));
+            juce::MidiBuffer midi;
+            dn.processBlock(buffer, midi);
+            out = std::max(out, buffer.getMagnitude(0, 256));
+            for (const auto m : midi)
+                sent[on ? 1 : 0].push_back({ b * 256 + m.samplePosition, { m.data, m.data + m.numBytes } });
+        }
+        CHECK_MSG(out < 1.0e-4f, "the input leaked out: " << out);
+        CHECK((dn.liveInput.takePeak(0) > 0.3f) == on);
+        dn.liveInput.setMonitor(on);
+        juce::MidiBuffer midi;
+        buffer.clear();
+        buffer.setSample(0, 200, 0.5f);
+        for (int b = 0; b < 4; ++b)
+        {
+            buffer.clear();
+            buffer.setSample(0, 200, 0.5f);
+            dn.processBlock(buffer, midi);
+        }
+        CHECK((buffer.getSample(0, 200) > 0.4f) == on); // Hear it: the input, in its place
+    }
+    CHECK(sent[0].size() > 100 && sent[0] == sent[1]);
+}
+
 TEST("plugin: MIDI clock: Start, 24 pulses a beat on their samples, once each, then Stop")
 {
     auto proc = std::make_unique<GristoProcessor>(p::Edition::Digitone);
