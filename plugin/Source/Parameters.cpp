@@ -799,7 +799,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
         layout.add(percentParam(loopTune, "Tune Amount", 0.0f));
         layout.add(percentParam(loopTuneSlow, "Tune Slowness", d.tune.slowness));
         choice(loopTuneFollow, "Tune To", follows, 0);
-        choice(loopReverbKind, "Loop Reverb Kind", { "Digital", "Vintage digital", "Clean tape", "Dirty tape" }, d.reverbKind);
+        juce::StringArray reverbs;
+        for (int i = 0; i < sound::kLoopReverbKinds; ++i)
+            reverbs.add(sound::loopReverbName(i));
+        choice(loopReverbKind, "Loop Reverb Kind", reverbs, sound::kBeadsKinds);
         layout.add(percentParam(loopReverbSize, "Loop Reverb Size", d.reverbSize));
         layout.add(percentParam(loopReverbLevel, "Loop Reverb Level", d.reverbLevel));
         layout.add(percentParam(loopReverbYield, "Loop Reverb Yield", 0.0f));
@@ -809,6 +812,33 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
         layout.add(percentParam(loopEchoYield, "Loop Echo Yield", 0.0f));
         layout.add(floatParam(loopYieldDepth, "Loop Yield Depth", { 0.0f, 24.0f, 0.1f }, d.yieldDepthDb, "dB", 1));
         layout.add(percentParam(loopYieldTime, "Loop Yield Time", d.yieldTime));
+
+        juce::StringArray media, tapes, filters;
+        for (int i = 0; i < 4; ++i)
+            media.add(sound::loopReverbMediumName(i));
+        for (int i = 0; i < sound::kLoopTapes; ++i)
+            tapes.add(sound::loopTapeName(i));
+        for (int i = 0; i < sound::kLoopFilters; ++i)
+            filters.add(sound::loopFilterName(i));
+        choice(loopReverbMedium, "Loop Reverb Medium", media, d.reverbMedium);
+        layout.add(percentParam(loopReverbRoom, "Loop Reverb Room", d.reverbRoom));
+        layout.add(percentParam(loopReverbSmear, "Loop Reverb Smear", d.reverbSmear));
+        layout.add(percentParam(loopReverbCharacter, "Loop Reverb Character", d.reverbCharacter));
+        layout.add(percentParam(loopReverbTone, "Loop Reverb Tone", d.reverbTone));
+        layout.add(boolParam(loopFreeze, "Loop Reverb Freeze", false));
+        choice(loopEchoKind, "Loop Echo Kind", { "Clean echo", "Analogue echo" }, 1);
+        layout.add(percentParam(loopEchoTone, "Loop Echo Tone", d.echoTone));
+        layout.add(percentParam(loopEchoWobble, "Loop Echo Wobble", d.echoWobble));
+        for (int i = 0; i < 2; ++i)
+            choice(laneId(loopEchoStep, i), i == 0 ? "Loop Echo 2nd Step" : "Loop Echo 3rd Step",
+                   { "-2 octaves", "-1 octave", "-7", "-5", "No step", "+5", "+7", "+1 octave", "+2 octaves" }, 4);
+        choice(loopTape, "Loops Tape", tapes, d.tape);
+        layout.add(percentParam(loopTapeAge, "Loops Tape Age", d.tapeAge));
+        layout.add(percentParam(loopTapeDrive, "Loops Tape Drive", d.tapeDrive));
+        choice(loopFilter, "Loops Filter", filters, d.filter);
+        layout.add(percentParam(loopFilterCutoff, "Loops Filter Cutoff", d.filterCutoff));
+        layout.add(percentParam(loopFilterRing, "Loops Filter Ring", d.filterRing));
+        layout.add(percentParam(loopFilterTouch, "Loops Filter Touch", d.filterTouch));
     }
     return layout;
 }
@@ -1228,6 +1258,24 @@ sound::LooperParams readLooperParams(const juce::AudioProcessorValueTreeState& s
     l.echoYield = load(s, loopEchoYield);
     l.yieldDepthDb = load(s, loopYieldDepth);
     l.yieldTime = load(s, loopYieldTime);
+    l.reverbMedium = pick(loopReverbMedium, 4);
+    l.reverbRoom = load(s, loopReverbRoom);
+    l.reverbSmear = load(s, loopReverbSmear);
+    l.reverbCharacter = load(s, loopReverbCharacter);
+    l.reverbTone = load(s, loopReverbTone);
+    l.freeze = load(s, loopFreeze) > 0.5f;
+    l.echoKind = pick(loopEchoKind, 2);
+    l.echoTone = load(s, loopEchoTone);
+    l.echoWobble = load(s, loopEchoWobble);
+    l.echoStep2 = kLoopEchoSteps[pick(laneId(loopEchoStep, 0), 9)];
+    l.echoStep3 = kLoopEchoSteps[pick(laneId(loopEchoStep, 1), 9)];
+    l.tape = pick(loopTape, sound::kLoopTapes);
+    l.tapeAge = load(s, loopTapeAge);
+    l.tapeDrive = load(s, loopTapeDrive);
+    l.filter = pick(loopFilter, sound::kLoopFilters);
+    l.filterCutoff = load(s, loopFilterCutoff);
+    l.filterRing = load(s, loopFilterRing);
+    l.filterTouch = load(s, loopFilterTouch);
     return l;
 }
 
@@ -1283,7 +1331,8 @@ void registerParameterTargets(const juce::AudioProcessor& processor)
     auto& table = targetTable();
     static const char* const excluded[] = { "modTgt", "modAmt", "macTgt", "macAmt", "lfoTgt", "lfoAmt", "note", "chan", "arpChan", "arpShift", "chChan", "chShift",
                                             "kitOn", "freeRun", "partSolo", "sepOuts", "chLoop", "chFrozen", "clkOut", "laneCc", "laneCcCh",
-                                            "loopLength", "loopDub", "loopThen", "loopInput", "loopLate", "loopFx", "loopTuneTo", "loopRevKind", "loopEchoTime" };
+                                            "loopLength", "loopDub", "loopThen", "loopInput", "loopLate", "loopFx", "loopTuneTo", "loopRevKind", "loopEchoTime",
+                                            "loopRevMedium", "loopEchoKind", "loopEchoStep", "loopTape", "loopFilter" };
     for (auto* param : processor.getParameters())
         if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(param))
         {

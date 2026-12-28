@@ -2198,7 +2198,10 @@ void GristoView::showPage(int page)
     for (auto* c : loopsPageComponents())
         c->setVisible(page == kLoopsPage);
     if (page == kLoopsPage)
+    {
         processor_.useLoops();
+        showLoopTab(loopTab_);
+    }
     addChord_.setVisible(page == kChartPage || page == kChordsPage);
     if (page == kChordsPage)
         updateChordPageLayout(p::readEngineParams(processor_.state, processor_.modPoints).chords);

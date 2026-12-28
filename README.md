@@ -102,8 +102,17 @@ and with none of its code.
   Stutter, Drops, Shuffle, Grit, Old memory, Echo. **On**: tap to switch, hold for a moment.
   With Overdub on *Into the loop* what they do is printed; **Once** prints one round and stops.
 * **Wear, speed, reverse,** and lanes, LFOs and macros on every knob.
-* **A small mixer:** each loop and the live input have a level, sends to a reverb (Beads')
-  and an echo, and **Yield**: they give way to each other band by band, as in the Mixer.
+* **A small mixer:** each loop and the live input have a level, sends to a reverb and an
+  echo, and **Yield**: they give way to each other band by band, as in the Mixer.
+* **Effects** (the second tab on the right), from the author's own plugin **Wayward**:
+  * **Haze**, a reverb in four moods: a room; *worn*, which slips and tears; *shimmer*, an
+    octave up or down; *black*, which holds the last loud thing until the next wipes it. On
+    four media, with **Freeze** to hold what is in it. Beads' reverb is there too.
+  * An **analogue echo** of two bucket-brigade chips. **Steps** make its clock jump, so the
+    echoes move by fifths or octaves.
+  * One **tape** machine and one **filter** (a low-pass gate) over all loops with their
+    reverb and echo. Never over the voice: the tape runs a little late, and nobody can sing
+    along with themselves late.
 * **Tune** pulls the voice to the notes of the song: the key's, with the sounding chord
   pulling harder, so over the V7 of a minor key the raised note is a note to land on. A
   little nudges, all of it with Slowness at 0 is the robot.
@@ -934,6 +943,10 @@ Gristo is inspired by Mutable Instruments **Grids** and Making Sound Machines
 **Stolperbeats**, and is not affiliated with either. It contains none of their
 code, map data, patterns or timing tables. The drum map is trained from the
 original corpus in `data/corpus`.
+
+The loops' Haze reverb, analogue echo, tape and filter are from **Wayward**, a plugin by
+the same author (`sound/src/wayward`). Haze's tank and media are re-implemented from
+Mutable Instruments **Beads** (MIT, Copyright 2014, 2017, 2018 Emilie Gillet).
 
 The analog synth oscillator is ported from Mutable Instruments **Plaits**'
 variable-shape oscillator (MIT, Copyright 2016 Emilie Gillet). The FM engine follows

@@ -373,6 +373,16 @@ private:
     std::array<juce::TextButton, 4> loopKeep_;
     Knob liveLevel_, liveYield_, liveReverb_, liveEcho_, tuneAmount_, tuneSlow_;
     Knob loopRevSize_, loopRevLevel_, loopRevYield_, loopEchoFeedback_, loopEchoLevel_, loopEchoYield_, loopYieldDepth_, loopYieldTime_;
+    // Its right side has two tabs: recording (and the live input), and the effects
+    juce::TextButton loopTabs_[2];
+    int loopTab_ = 0;
+    void showLoopTab(int tab);
+    std::vector<juce::Component*> loopTabComponents(int tab);
+    Choice loopRevMedium_, loopEchoKind_, loopEchoStep2_, loopEchoStep3_, loopTape_, loopFilter_;
+    Knob loopRevRoom_, loopRevSmear_, loopRevCharacter_, loopRevTone_, loopEchoTone_, loopEchoWobble_, loopTapeAge_, loopTapeDrive_, loopFilterCutoff_,
+        loopFilterRing_, loopFilterTouch_;
+    HoldToggle loopFreeze_;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> loopFreezeAttachment_;
     juce::Label tuneNote_;
     juce::TextButton loopInputButton_;
     std::array<float, gristo::sound::kNumLoops * gristo::sound::kSpaceBands> loopCuts_ {}; // dB, as last drawn

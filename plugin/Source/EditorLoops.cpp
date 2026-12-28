@@ -1,7 +1,7 @@
 // The Loops page: four loops side by side, each with its layers, changers and channel, and
-// on the right what is shared: how recording goes, the live input with its tuning, and the
-// reverb and echo the loops and the voice send to. Every control is on the page at once,
-// for playing. (A part of GristoView; the looper itself is gristo/sound/Looper.h.)
+// on the right what is shared, on two tabs: how recording goes and the live input with its
+// tuning; and the effects, the reverb and echo everything can be sent to and the tape and
+// filter over all loops. (A part of GristoView; the looper itself is gristo/sound/Looper.h.)
 
 #include "EditorLayout.h"
 
@@ -14,7 +14,8 @@ constexpr int kLoopW = 196, kSideX = kPageX + kNumLoops * kLoopW + 6, kSideW = k
 constexpr int kMeterBands = gristo::sound::kSpaceBands;
 constexpr int loopX(int loop) { return kPageX + loop * kLoopW; }
 // The side panel's sections
-constexpr int kLiveY = kPageY + 168, kTuneY = kPageY + 238, kReverbY = kPageY + 312, kEchoY = kPageY + 376, kAllY = kPageY + 440;
+constexpr int kLiveY = kPageY + 206, kTuneY = kPageY + 288;                                                          // Record
+constexpr int kReverbY = kPageY + 40, kEchoY = kPageY + 190, kAllY = kPageY + 322, kFilterY = kAllY + 64, kYieldY = kAllY + 114; // Effects
 
 juce::Rectangle<int> cutsArea(int loop) { return { loopX(loop) + 148, kPageY + 452, 38, 22 }; }
 
@@ -137,24 +138,76 @@ void GristoView::setupLoops()
     tuneNote_.setColour(juce::Label::textColourId, colours::text);
     addAndMakeVisible(tuneNote_);
 
-    setupSmallKnob(loopRevSize_, p::loopReverbSize, "Size");
+    setupSmallKnob(loopRevSize_, p::loopReverbSize, "Length");
     setupSmallKnob(loopRevLevel_, p::loopReverbLevel, "Level");
     setupSmallKnob(loopRevYield_, p::loopReverbYield, "Yield");
     setupChoice(loopRevKind_, p::loopReverbKind, {});
     loopRevKind_.label.setVisible(false);
-    setHelp(loopRevSize_, "Reverb size", "How long the loops' reverb rings.");
+    setHelp(loopRevSize_, "Reverb length", "How long the reverb rings. Haze all the way up hardly ends.");
     setHelp(loopRevLevel_, "Reverb level", "How loud it comes back.");
     setHelp(loopRevYield_, "Reverb yield", "The reverb steps aside, band by band, where the loops and the voice play, and blooms in the gaps.");
-    setHelp(loopRevKind_.box, "Reverb kind", "Its medium, as in Beads: clean digital, an old converter, or tape.");
+    setHelp(loopRevKind_.box, "Reverb kind", "The first four are Beads' reverb, clean to dirty. Haze is Wayward's: a room; worn, which slips and tears; shimmer, which climbs or sinks by octaves; and black, which holds the last loud thing you played until the next one wipes it.");
+    setupChoice(loopRevMedium_, p::loopReverbMedium, {});
+    setHelp(loopRevMedium_.box, "Haze medium", "What the room is stored on: bright or cold digital, sunny tape, or a scorched cassette.");
+    setupSmallKnob(loopRevRoom_, p::loopReverbRoom, "Room");
+    setHelp(loopRevRoom_, "Haze room", "How big the room is. Turn it while it rings and everything in it bends in pitch.");
+    setupSmallKnob(loopRevSmear_, p::loopReverbSmear, "Smear");
+    setHelp(loopRevSmear_, "Haze smear", "Full: a smooth reverb. Down: it comes apart into a cluster of echoes.");
+    setupSmallKnob(loopRevCharacter_, p::loopReverbCharacter, "Stir");
+    setHelp(loopRevCharacter_, "Haze character", "Haze: how much the room moves. Worn: how worn. Shimmer: an octave down to the left, up to the right, nothing in the middle. Black: how much is left when something new wipes it.");
+    setupSmallKnob(loopRevTone_, p::loopReverbTone, "Tone");
+    setHelp(loopRevTone_, "Haze tone", "Dark to bright.");
+    loopFreeze_.setButtonText("Freeze");
+    addAndMakeVisible(loopFreeze_);
+    loopFreezeAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(processor_.state, p::loopFreeze, loopFreeze_);
+    learnables_[&loopFreeze_] = T::toggle(p::loopFreeze);
+    setHelp(loopFreeze_, "Freeze", "Holds what is in the Haze for as long as it is on, and lets nothing new in. Tap: on or off. Hold: only while you hold it.");
     setupSmallKnob(loopEchoFeedback_, p::loopEchoFeedback, "Feedback");
     setupSmallKnob(loopEchoLevel_, p::loopEchoLevel, "Level");
     setupSmallKnob(loopEchoYield_, p::loopEchoYield, "Yield");
     setupChoice(loopEchoTime_, p::loopEchoTime, {});
     loopEchoTime_.label.setVisible(false);
-    setHelp(loopEchoFeedback_, "Echo feedback", "How many times it repeats.");
+    setHelp(loopEchoFeedback_, "Echo feedback", "How many times it repeats. The analogue echo starts to sing by itself in the last quarter.");
     setHelp(loopEchoLevel_, "Echo level", "How loud it comes back.");
     setHelp(loopEchoYield_, "Echo yield", "The echo steps aside, band by band, where the loops and the voice play.");
     setHelp(loopEchoTime_.box, "Echo time", "The note length between two echoes, at the song's tempo.");
+    setupChoice(loopEchoKind_, p::loopEchoKind, {});
+    setHelp(loopEchoKind_.box, "Echo kind", "Clean, or analogue: Wayward's two bucket-brigade chips, darker and noisier the longer the time.");
+    setupSmallKnob(loopEchoTone_, p::loopEchoTone, "Tone");
+    setHelp(loopEchoTone_, "Echo tone", "The analogue echo's filter: every repeat goes through it again.");
+    setupSmallKnob(loopEchoWobble_, p::loopEchoWobble, "Wobble");
+    setHelp(loopEchoWobble_, "Echo wobble", "How unsteady the analogue echo's clock is.");
+    setupChoice(loopEchoStep2_, p::laneId(p::loopEchoStep, 0), {});
+    setupChoice(loopEchoStep3_, p::laneId(p::loopEchoStep, 1), {});
+    setHelp(loopEchoStep2_.box, "2nd echo step", "Every second echo time the analogue echo's clock jumps, and what is in it moves by this many semitones.");
+    setHelp(loopEchoStep3_.box, "3rd echo step", "The jump after that, on top of the first. Then it goes home.");
+    setupChoice(loopTape_, p::loopTape, {});
+    setHelp(loopTape_.box, "Tape", "Records all loops, with their reverb and echo, onto one worn machine. The voice stays off it, so that singing along is never late.");
+    setupSmallKnob(loopTapeAge_, p::loopTapeAge, "Age");
+    setHelp(loopTapeAge_, "Tape age", "Wow, flutter and hiss; past a third it also starts to drop out, snag and crinkle.");
+    setupSmallKnob(loopTapeDrive_, p::loopTapeDrive, "Drive");
+    setHelp(loopTapeDrive_, "Tape drive", "How hard it is recorded: thicker, then squashed.");
+    setupChoice(loopFilter_, p::loopFilter, {});
+    setHelp(loopFilter_.box, "Filter", "One filter for all loops, with their reverb and echo. The gate turns the volume down with the tone, like an acoustic thing dying away.");
+    setupSmallKnob(loopFilterCutoff_, p::loopFilterCutoff, "Cutoff");
+    setHelp(loopFilterCutoff_, "Filter cutoff", "How open it is at rest.");
+    setupSmallKnob(loopFilterRing_, p::loopFilterRing, "Ring");
+    setHelp(loopFilterRing_, "Filter ring", "How much it rings at the cutoff.");
+    setupSmallKnob(loopFilterTouch_, p::loopFilterTouch, "Touch");
+    setHelp(loopFilterTouch_, "Filter touch", "How much the loops open it by being loud.");
+    for (Choice* c : { &loopRevMedium_, &loopEchoKind_, &loopEchoStep2_, &loopEchoStep3_, &loopTape_, &loopFilter_ })
+        c->label.setVisible(false);
+
+    const char* const tabs[] = { "Record", "Effects" };
+    for (int t = 0; t < 2; ++t)
+    {
+        loopTabs_[t].setButtonText(tabs[t]);
+        loopTabs_[t].setColour(juce::TextButton::buttonOnColourId, colours::accent);
+        loopTabs_[t].onClick = [this, t] { showLoopTab(t); };
+        addAndMakeVisible(loopTabs_[t]);
+    }
+    setHelp(loopTabs_[0], "Record", digitone_ ? "How a loop is recorded, the live input and its tuning." : "How a loop is recorded.");
+    setHelp(loopTabs_[1], "Effects", "The reverb and the echo the loops and the voice are sent to, and the tape and the filter over all loops.");
     setupSmallKnob(loopYieldDepth_, p::loopYieldDepth, "Depth");
     setHelp(loopYieldDepth_, "Yield depth", "The deepest cut a channel here makes on a band when it yields.");
     setupSmallKnob(loopYieldTime_, p::loopYieldTime, "Time");
@@ -196,21 +249,55 @@ std::vector<juce::Component*> GristoView::loopsPageComponents()
         for (Knob* k : { &s.repeats, &s.wear, &s.reverb, &s.echo, &s.level, &s.yield })
             knob(*k);
     }
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &loopLength_.box, &loopLength_.label, &loopDub_.box, &loopDub_.label, &loopStraightOn_.button,
-                                                                        &loopRevKind_.box, &loopEchoTime_.box })
-        list.push_back(c);
+    for (auto& tab : loopTabs_)
+        list.push_back(&tab);
+    for (int tab = 0; tab < 2; ++tab)
+        for (auto* c : loopTabComponents(tab))
+            list.push_back(c);
+    return list;
+}
+
+std::vector<juce::Component*> GristoView::loopTabComponents(int tab)
+{
+    std::vector<juce::Component*> list;
+    auto add = [&list](std::initializer_list<juce::Component*> cs) { list.insert(list.end(), cs); };
+    auto knobs = [&list](std::initializer_list<Knob*> ks) {
+        for (auto* k : ks)
+        {
+            list.push_back(&k->slider);
+            list.push_back(&k->label);
+        }
+    };
+    if (tab == 1)
+    {
+        add({ &loopRevKind_.box, &loopRevMedium_.box, &loopFreeze_, &loopEchoKind_.box, &loopEchoTime_.box, &loopEchoStep2_.box, &loopEchoStep3_.box, &loopTape_.box,
+              &loopFilter_.box });
+        knobs({ &loopRevSize_, &loopRevRoom_, &loopRevSmear_, &loopRevCharacter_, &loopRevTone_, &loopRevLevel_, &loopRevYield_, &loopEchoFeedback_, &loopEchoTone_,
+                &loopEchoWobble_, &loopEchoLevel_, &loopEchoYield_, &loopTapeAge_, &loopTapeDrive_, &loopFilterCutoff_, &loopFilterRing_, &loopFilterTouch_,
+                &loopYieldDepth_, &loopYieldTime_ });
+        return list;
+    }
+    add({ &loopLength_.box, &loopLength_.label, &loopDub_.box, &loopDub_.label, &loopStraightOn_.button });
     for (auto& b : loopKeep_)
         list.push_back(&b);
-    for (Knob* k : { &loopRevSize_, &loopRevLevel_, &loopRevYield_, &loopEchoFeedback_, &loopEchoLevel_, &loopEchoYield_, &loopYieldDepth_, &loopYieldTime_ })
-        knob(*k);
     if (digitone_) // the edition with an input
     {
-        for (juce::Component* c : std::initializer_list<juce::Component*> { &loopInput_.box, &tuneFollow_.box, &tuneNote_, &loopInputButton_ })
-            list.push_back(c);
-        for (Knob* k : { &liveLevel_, &liveYield_, &liveReverb_, &liveEcho_, &tuneAmount_, &tuneSlow_ })
-            knob(*k);
+        add({ &loopInput_.box, &tuneFollow_.box, &tuneNote_, &loopInputButton_ });
+        knobs({ &liveLevel_, &liveYield_, &liveReverb_, &liveEcho_, &tuneAmount_, &tuneSlow_ });
     }
     return list;
+}
+
+void GristoView::showLoopTab(int tab)
+{
+    loopTab_ = tab;
+    for (int t = 0; t < 2; ++t)
+    {
+        loopTabs_[t].setToggleState(t == tab, juce::dontSendNotification);
+        for (auto* c : loopTabComponents(t))
+            c->setVisible(t == tab);
+    }
+    repaint(kSideX, kPageY, kSideW, kPageH);
 }
 
 void GristoView::layoutLoopsPage()
@@ -242,30 +329,47 @@ void GristoView::layoutLoopsPage()
     }
     const int x = kSideX + 8, half = (kSideW - 20) / 2;
     const int right = x + half + 4;
-    loopLength_.label.setBounds(x, kPageY + 26, half, 14);
-    loopLength_.box.setBounds(x, kPageY + 41, half, 26);
-    loopDub_.label.setBounds(right, kPageY + 26, half, 14);
-    loopDub_.box.setBounds(right, kPageY + 41, half, 26);
-    loopStraightOn_.button.setBounds(x, kPageY + 73, half, 26);
-    loopInput_.box.setBounds(right, kPageY + 73, half, 26);
-    for (int i = 0; i < 4; ++i)
-        loopKeep_[static_cast<size_t>(i)].setBounds(x + i * ((kSideW - 16) / 4), kPageY + 124, (kSideW - 16) / 4 - 4, 32);
-    auto rowOf = [x](std::initializer_list<Knob*> knobs, int y) {
-        int i = 0;
+    for (int t = 0; t < 2; ++t)
+        loopTabs_[t].setBounds(t == 0 ? x : right, kPageY + 5, half, 26);
+    auto rowOf = [](std::initializer_list<Knob*> knobs, int left, int step, int y) {
         for (auto* k : knobs)
-            placeSmallKnob(*k, x + 6 + 54 * i++, y);
+        {
+            placeSmallKnob(*k, left, y);
+            left += step;
+        }
     };
-    rowOf({ &liveLevel_, &liveYield_, &liveReverb_, &liveEcho_ }, kLiveY + 14);
-    rowOf({ &tuneAmount_, &tuneSlow_ }, kTuneY + 14);
-    tuneFollow_.box.setBounds(right - 10, kTuneY + 14, half + 10, 26);
-    tuneNote_.setBounds(right - 10, kTuneY + 42, half + 10, 18);
-    const int boxX = x + 6 + 54 * 3;
-    rowOf({ &loopRevSize_, &loopRevLevel_, &loopRevYield_ }, kReverbY + 14);
-    loopRevKind_.box.setBounds(boxX, kReverbY + 18, kSideX + kSideW - 8 - boxX, 26);
-    rowOf({ &loopEchoFeedback_, &loopEchoLevel_, &loopEchoYield_ }, kEchoY + 14);
-    loopEchoTime_.box.setBounds(boxX, kEchoY + 18, kSideX + kSideW - 8 - boxX, 26);
-    rowOf({ &loopYieldDepth_, &loopYieldTime_ }, kAllY + 14);
-    loopInputButton_.setBounds(right - 10, kAllY + 16, half + 10, 28);
+    // Record
+    loopLength_.label.setBounds(x, kPageY + 42, half, 14);
+    loopLength_.box.setBounds(x, kPageY + 57, half, 28);
+    loopDub_.label.setBounds(right, kPageY + 42, half, 14);
+    loopDub_.box.setBounds(right, kPageY + 57, half, 28);
+    loopStraightOn_.button.setBounds(x, kPageY + 92, half, 28);
+    loopInput_.box.setBounds(right, kPageY + 92, half, 28);
+    for (int i = 0; i < 4; ++i)
+        loopKeep_[static_cast<size_t>(i)].setBounds(x + i * ((kSideW - 16) / 4), kPageY + 152, (kSideW - 16) / 4 - 4, 36);
+    rowOf({ &liveLevel_, &liveYield_, &liveReverb_, &liveEcho_ }, x + 6, 54, kLiveY + 18);
+    rowOf({ &tuneAmount_, &tuneSlow_ }, x + 6, 54, kTuneY + 18);
+    tuneFollow_.box.setBounds(right - 10, kTuneY + 16, half + 10, 28);
+    tuneNote_.setBounds(right - 10, kTuneY + 46, half + 10, 18);
+    loopInputButton_.setBounds(x, kPageY + kPageH - 44, kSideW - 16, 32);
+    // Effects
+    loopRevKind_.box.setBounds(x, kReverbY + 14, half, 26);
+    loopRevMedium_.box.setBounds(right, kReverbY + 14, half, 26);
+    rowOf({ &loopRevSize_, &loopRevRoom_, &loopRevSmear_, &loopRevCharacter_, &loopRevTone_ }, x, 54, kReverbY + 44);
+    rowOf({ &loopRevLevel_, &loopRevYield_ }, x, 54, kReverbY + 94);
+    loopFreeze_.setBounds(right, kReverbY + 100, half, 30);
+    loopEchoKind_.box.setBounds(x, kEchoY + 14, half, 26);
+    loopEchoTime_.box.setBounds(right, kEchoY + 14, half, 26);
+    rowOf({ &loopEchoFeedback_, &loopEchoTone_, &loopEchoWobble_, &loopEchoLevel_, &loopEchoYield_ }, x, 54, kEchoY + 44);
+    const int stepW = (kSideW - 16 - 48) / 2;
+    loopEchoStep2_.box.setBounds(x + 48, kEchoY + 96, stepW - 4, 26);
+    loopEchoStep3_.box.setBounds(x + 48 + stepW, kEchoY + 96, stepW, 26);
+    const int knobX = x + 108;
+    loopTape_.box.setBounds(x, kAllY + 26, 102, 26);
+    rowOf({ &loopTapeAge_, &loopTapeDrive_ }, knobX, 54, kAllY + 14);
+    loopFilter_.box.setBounds(x, kFilterY + 10, 102, 26);
+    rowOf({ &loopFilterCutoff_, &loopFilterRing_, &loopFilterTouch_ }, knobX, 54, kFilterY);
+    rowOf({ &loopYieldDepth_, &loopYieldTime_ }, knobX, 54, kYieldY);
 }
 
 void GristoView::paintLoopsPage(juce::Graphics& g)
@@ -282,29 +386,33 @@ void GristoView::paintLoopsPage(juce::Graphics& g)
             if (const float cut = loopCuts_[static_cast<size_t>(k * kMeterBands + b)]; cut > 0.1f)
                 g.fillRect(r.getX() + b * w + 0.25f, r.getY() + 1.0f, w - 0.5f, std::min(1.0f, cut / 24.0f) * r.getHeight());
     }
-    drawPanel(g, { kSideX, kPageY, kSideW, kPageH }, "Recording");
+    drawPanel(g, { kSideX, kPageY, kSideW, kPageH }, {});
     g.setFont(theme::titleFont());
     g.setColour(colours::faint);
     auto title = [&g](const char* text, int y) { g.drawText(text, kSideX + 14, y, 240, 12, juce::Justification::centredLeft); };
-    title("KEEP WHAT WAS JUST PLAYED", kPageY + 108);
+    if (loopTab_ == 1)
+    {
+        title("REVERB", kReverbY);
+        title("ECHO", kEchoY);
+        title("ALL LOOPS", kAllY);
+        title("YIELD", kYieldY + 18);
+        g.setColour(colours::dim);
+        g.setFont(juce::FontOptions(12.0f));
+        g.drawText("Steps", kSideX + 14, kEchoY + 96, 40, 26, juce::Justification::centredLeft);
+        return;
+    }
+    title("KEEP WHAT WAS JUST PLAYED", kPageY + 134);
     if (digitone_)
     {
         title("LIVE INPUT", kLiveY);
         title("TUNE TO THE SONG", kTuneY);
+        return;
     }
-    else
-    {
-        g.setColour(colours::dim);
-        g.setFont(juce::FontOptions(12.0f));
-        g.drawFittedText("The loops are made of Gristo's own sound: loop a bar, then change the kit, the notes or the chords and play over it. "
-                         "Gristo DN loops what comes in from outside, and tunes a voice to the chords.",
-                         kSideX + 14, kLiveY + 6, kSideW - 28, 110, juce::Justification::topLeft, 7);
-        g.setFont(theme::titleFont());
-        g.setColour(colours::faint);
-    }
-    title("REVERB", kReverbY);
-    title("ECHO", kEchoY);
-    title("YIELD, ALL LOOPS", kAllY);
+    g.setColour(colours::dim);
+    g.setFont(juce::FontOptions(12.0f));
+    g.drawFittedText("The loops are made of Gristo's own sound: loop a bar, then change the kit, the notes or the chords and play over it. "
+                     "Gristo DN loops what comes in from outside, and tunes a voice to the chords.",
+                     kSideX + 14, kLiveY + 6, kSideW - 28, 110, juce::Justification::topLeft, 7);
 }
 
 void GristoView::updateLoops()
@@ -361,6 +469,25 @@ void GristoView::updateLoops()
         }
         if (moved)
             repaint(cutsArea(k));
+    }
+    if (loopTab_ == 1) // what the chosen reverb and echo don't have steps back
+    {
+        const int kind = juce::roundToInt(value(p::loopReverbKind));
+        const bool haze = kind >= gristo::sound::kBeadsKinds, chips = value(p::loopEchoKind) > 0.5f;
+        auto has = [](bool on, std::initializer_list<juce::Component*> list) {
+            for (auto* c : list)
+                if (c->isEnabled() != on)
+                {
+                    c->setEnabled(on);
+                    c->setAlpha(on ? 1.0f : 0.35f);
+                }
+        };
+        has(haze, { &loopRevMedium_.box, &loopRevRoom_.slider, &loopRevSmear_.slider, &loopRevCharacter_.slider, &loopRevTone_.slider, &loopFreeze_ });
+        has(chips, { &loopEchoTone_.slider, &loopEchoWobble_.slider, &loopEchoStep2_.box, &loopEchoStep3_.box });
+        has(value(p::loopTape) > 0.5f, { &loopTapeAge_.slider, &loopTapeDrive_.slider });
+        has(value(p::loopFilter) > 0.5f, { &loopFilterCutoff_.slider, &loopFilterRing_.slider, &loopFilterTouch_.slider });
+        if (const juce::String name = gristo::sound::loopReverbCharacterName(kind); loopRevCharacter_.label.getText() != name)
+            loopRevCharacter_.label.setText(name, juce::dontSendNotification);
     }
     if (!digitone_)
         return;

@@ -28,7 +28,8 @@ at once, which can't be counted on. Rejected.
 2. **Looper** (built): the Loops page. `Looper` in `sound/`, after the Blooper: the input is
    always being recorded, so recording is a decision about what was already heard. Moved
    back by the measured delay (`loopLate`). A tempo change bends the loops instead of being
-   locked out. Still to come: saving the loops, the user's own reverb and effects from Wayward.
+   locked out. Its mixer has Wayward's effects (`LoopReturns.h`).
+   Still to come: saving the loops.
 3. **Tuning** (built): `tuneNotes` in `core/` says which notes, `Tuner` in `sound/` goes
    there. It follows the chord sounding, not only the scale. Our own code: the open ones
    found are GPL.

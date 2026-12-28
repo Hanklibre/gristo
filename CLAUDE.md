@@ -14,7 +14,8 @@ it true when the architecture changes.
 2. **`sound/`: the built-in sounds** (`SoundEngine`: drums, synths, effects, Beads,
    Rings) and the loop station (`Looper`, `Tuner`, `LiveInput`). Real-time code; no JUCE
    either. The looper runs after the mix, in both editions; a loop's place is computed from
-   the song position, never counted.
+   the song position, never counted. `sound/src/wayward/` is copied from the author's other
+   plugin: leave it unchanged and adapt it in `LoopReturns.h`.
 3. **`plugin/Source/`: state and host.** `Parameters.*` (the parameter tree and the
    lock-free readers `readEngineParams` etc.), `PluginProcessor.*` (processBlock, undo,
    scenes, A/B, presets, MIDI). Things that are not parameters (drawn lanes, hand step

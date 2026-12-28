@@ -1915,6 +1915,34 @@ TEST("plugin: the full Gristo loops its own sound")
     CHECK(run(1.0) > 0.05f); // it goes on without the band
 }
 
+TEST("plugin: the loops' effects: every control arrives, and the lanes can move the knobs")
+{
+    GristoProcessor full;
+    setParam(full, p::loopReverbKind, 6.0f);
+    setParam(full, p::loopReverbMedium, 3.0f);
+    setParam(full, p::loopFreeze, 1.0f);
+    setParam(full, p::laneId(p::loopEchoStep, 0), 7.0f);
+    setParam(full, p::laneId(p::loopEchoStep, 1), 0.0f);
+    setParam(full, p::loopTape, 5.0f);
+    setParam(full, p::loopFilter, 3.0f);
+    const juce::String knobs[] = { p::loopReverbRoom, p::loopReverbSmear, p::loopReverbCharacter, p::loopReverbTone, p::loopEchoTone, p::loopEchoWobble,
+                                   p::loopTapeAge, p::loopTapeDrive, p::loopFilterCutoff, p::loopFilterRing, p::loopFilterTouch };
+    float v = 0.11f;
+    for (const auto& id : knobs)
+        setParam(full, id, v += 0.05f);
+    float late = 0.0f;
+    gristo::TuneFollow follow {};
+    const auto l = p::readLooperParams(full.state, late, follow);
+    CHECK(l.reverbKind == 6 && l.reverbMedium == 3 && l.freeze && l.echoKind == 1);
+    CHECK(l.echoStep2 == 12 && l.echoStep3 == -24 && l.tape == 5 && l.filter == 3);
+    v = 0.11f;
+    for (const float got : { l.reverbRoom, l.reverbSmear, l.reverbCharacter, l.reverbTone, l.echoTone, l.echoWobble, l.tapeAge, l.tapeDrive, l.filterCutoff, l.filterRing,
+                             l.filterTouch })
+        CHECK_MSG(std::abs(got - (v += 0.05f)) < 0.002f, got << " not " << v);
+    for (const auto& id : knobs)
+        CHECK_MSG(p::parameterTarget(id) >= 0, id.toStdString() << " can't be moved");
+}
+
 TEST("plugin: MIDI clock: Start, 24 pulses a beat on their samples, once each, then Stop")
 {
     auto proc = std::make_unique<GristoProcessor>(p::Edition::Digitone);

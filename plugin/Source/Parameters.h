@@ -336,8 +336,27 @@ inline const juce::String loopEchoLevel = "loopEchoLevel";
 inline const juce::String loopEchoYield = "loopEchoYield";
 inline const juce::String loopYieldDepth = "loopYldDepth";
 inline const juce::String loopYieldTime = "loopYldTime";
+// Wayward's effects in the loops' mixer (LoopReturns.h)
+inline const juce::String loopReverbMedium = "loopRevMedium";
+inline const juce::String loopReverbRoom = "loopRevRoom";
+inline const juce::String loopReverbSmear = "loopRevSmear";
+inline const juce::String loopReverbCharacter = "loopRevChar";
+inline const juce::String loopReverbTone = "loopRevTone";
+inline const juce::String loopFreeze = "loopFreeze";
+inline const juce::String loopEchoKind = "loopEchoKind";
+inline const juce::String loopEchoTone = "loopEchoTone";
+inline const juce::String loopEchoWobble = "loopEchoWob";
+inline const juce::String loopEchoStep = "loopEchoStep"; // laneId(id, 0 or 1): the second and third echo
+inline const juce::String loopTape = "loopTape";
+inline const juce::String loopTapeAge = "loopTapeAge";
+inline const juce::String loopTapeDrive = "loopTapeDrive";
+inline const juce::String loopFilter = "loopFilter";
+inline const juce::String loopFilterCutoff = "loopFiltCut";
+inline const juce::String loopFilterRing = "loopFiltRing";
+inline const juce::String loopFilterTouch = "loopFiltTouch";
 inline const int kLoopBars[] = { 0, 1, 2, 4, 8, 16 };                 // 0: until the next press
 inline const float kLoopSpeeds[] = { 0.5f, 1.0f, 2.0f };
+inline const int kLoopEchoSteps[] = { -24, -12, -7, -5, 0, 5, 7, 12, 24 }; // semitones
 inline const float kLoopEchoBeats[] = { 0.5f, 0.75f, 1.0f, 1.5f, 2.0f };
 
 // Beads-style random modulation amounts
