@@ -1,8 +1,8 @@
 #include "gristo/sound/Looper.h"
 
-#include "BeadsReverb.h"
 #include "Dsp.h"
 #include "Fx.h"
+#include "LoopReturns.h"
 #include "Space.h"
 
 #include <algorithm>
@@ -266,6 +266,29 @@ const char* overdubName(Overdub mode)
     static const char* const names[] = { "On top", "Into the loop", "Replace" };
     return names[std::clamp(static_cast<int>(mode), 0, static_cast<int>(Overdub::Count) - 1)];
 }
+const char* loopReverbName(int kind)
+{
+    static const char* const names[] = { "Digital", "Vintage digital", "Clean tape", "Dirty tape", "Haze", "Haze, worn", "Haze, shimmer", "Haze, black" };
+    return names[std::clamp(kind, 0, kLoopReverbKinds - 1)];
+}
+const char* loopReverbMediumName(int medium)
+{
+    return ww::Haze::medium(std::clamp(medium, 0, 3)).name;
+}
+const char* loopReverbCharacterName(int kind)
+{
+    static const char* const names[] = { "Stir", "Worn", "Octave", "Linger" };
+    return names[std::clamp(kind - kBeadsKinds, 0, 3)];
+}
+const char* loopTapeName(int tape)
+{
+    return tape <= 0 ? "No tape" : ww::Tape::model(std::min(tape, kLoopTapes - 1) - 1).name;
+}
+const char* loopFilterName(int filter)
+{
+    static const char* const names[] = { "No filter", "Low-pass gate", "Low-pass", "Band-pass" };
+    return names[std::clamp(filter, 0, kLoopFilters - 1)];
+}
 const char* loopSourceName(LoopSource source)
 {
     static const char* const names[] = { "The input", "Gristo", "Both" };
@@ -279,10 +302,10 @@ struct Looper::Impl
     std::array<Track, kNumLoops> tracks;
     Tuner tuner;
     SpaceOf<kLoopSpaceChannels, kLoopSpaceReverb> space;
-    BeadsReverb reverb;
-    Delay echo;
+    LoopReturns fx;
+    LoopBus bus;
+    std::vector<float> busL, busR; // the loops with their reverb and echo
     float reverbSend[kNumLoops + 1] {}, echoSend[kNumLoops + 1] {}, reverbOut = 0.0f, echoOut = 0.0f;
-    std::int64_t tail = 0; // samples since anything was sent: then the returns rest
     std::vector<float> pool, ring, band, live[2]; // interleaved stereo; the live input per block
     std::vector<int> freeChunks;
     int freeCount = 0, maxFrames = 0;
@@ -1140,32 +1163,14 @@ struct Looper::Impl
         for (const auto& l : params.loops)
             sending = sending || l.reverb > 0.0f || l.echo > 0.0f;
         sending = sending || params.liveReverb > 0.0f || params.liveEcho > 0.0f;
-        const bool rested = tail > static_cast<std::int64_t>(20.0f * rate);
-        tail = sending ? 0 : tail + n;
-        if (sending && rested)
-        {
-            reverb.reset();
-            echo.reset();
-        }
-        const bool returns = tail <= static_cast<std::int64_t>(20.0f * rate);
-        if (returns)
-        {
-            const int quality = std::clamp(params.reverbQuality, 0, 3);
-            const float size = std::clamp(params.reverbSize, 0.0f, 1.0f);
-            reverb.setMix(1.0f); // as the main reverb: Beads' own curves for its Quality
-            reverb.setMedium(quality);
-            reverb.setTime(quality == 3 ? 0.45f + 0.5f * size : 0.3f + 0.6f * size);
-            reverb.setLowpass(quality == 3 ? 0.4f : 0.6f);
-            echo.set(std::min(params.echoBeats * 60.0f / static_cast<float>(std::max(clock.bpm, 30.0)), 1.9f), std::clamp(params.echoFeedback, 0.0f, 0.95f),
-                     Delay::Tape, 0.35f, true);
-        }
+        const bool returns = fx.set(params, sending, clock.bpm, n);
         for (int i = 0; i < n; ++i)
         {
             const auto s = static_cast<size_t>(i);
             space.beginSample();
             float bandL = left[i], bandR = right[i];
             space.process(kLoopSpaceBand, bandL, bandR); // only listened to
-            float toReverb = 0.0f, toEcho = 0.0f;
+            float toReverb = 0.0f, toEcho = 0.0f, bL = 0.0f, bR = 0.0f;
             auto send = [&](int from, float l, float r, float reverbTo, float echoTo) {
                 float &a = reverbSend[from], &b = echoSend[from];
                 a += std::clamp(reverbTo - a, -quick, quick);
@@ -1179,9 +1184,11 @@ struct Looper::Impl
                 space.process(k, out[0][s], out[1][s]);
                 if (returns)
                     send(k, out[0][s], out[1][s], params.loops[static_cast<size_t>(k)].reverb, params.loops[static_cast<size_t>(k)].echo);
-                left[i] += out[0][s];
-                right[i] += out[1][s];
+                bL += out[0][s];
+                bR += out[1][s];
             }
+            busL[s] = bL;
+            busR[s] = bR;
             // The loops make room for the voice whether Gristo plays it or the mixer beside it does.
             float vL = live[0][s], vR = live[1][s];
             space.process(kLoopSpaceLive, vL, vR);
@@ -1193,10 +1200,8 @@ struct Looper::Impl
             // The voice's sends don't wait for its level: beside a mixer that already plays the
             // dry voice, only its reverb is wanted from here.
             send(kNumLoops, vL, vR, liveOff ? 0.0f : params.liveReverb, liveOff ? 0.0f : params.liveEcho);
-            float eL = 0.0f, eR = 0.0f;
-            echo.process(toEcho, eL, eR);
-            float rL = toReverb, rR = toReverb;
-            reverb.process(rL, rR);
+            float rL, rR, eL, eR;
+            fx.process(toReverb, toEcho, rL, rR, eL, eR);
             reverbOut += std::clamp(params.reverbLevel - reverbOut, -quick, quick);
             echoOut += std::clamp(params.echoLevel - echoOut, -quick, quick);
             rL *= reverbOut;
@@ -1205,8 +1210,14 @@ struct Looper::Impl
             eR *= echoOut;
             space.process(kLoopSpaceReverb, rL, rR);
             space.process(kLoopSpaceEcho, eL, eR);
-            left[i] += rL + eL;
-            right[i] += rR + eR;
+            busL[s] += rL + eL;
+            busR[s] += rR + eR;
+        }
+        bus.process(params, busL.data(), busR.data(), n);
+        for (int i = 0; i < n; ++i)
+        {
+            left[i] += busL[static_cast<size_t>(i)];
+            right[i] += busR[static_cast<size_t>(i)];
         }
         show();
     }
@@ -1226,6 +1237,9 @@ void Looper::prepare(double sampleRate, int maxBlock)
     for (auto& out : m.loopOut)
         for (auto& v : out)
             v.assign(block, 0.0f);
+    m.busL.assign(block, 0.0f);
+    m.busR.assign(block, 0.0f);
+    m.bus.resize(static_cast<int>(block));
     m.wasPlaying = false;
     m.marked = false;
     if (static_cast<float>(sampleRate) == m.rate)
@@ -1246,9 +1260,8 @@ void Looper::prepare(double sampleRate, int maxBlock)
     m.now = m.since = m.markAt = 0;
     m.tuner.prepare(sampleRate);
     m.space.prepare(m.rate);
-    m.reverb.prepare(m.rate);
-    m.echo.prepare(m.rate);
-    m.tail = static_cast<std::int64_t>(30.0 * sampleRate);
+    m.fx.prepare(sampleRate);
+    m.bus.prepare(sampleRate, static_cast<int>(block));
     for (auto& t : m.tracks)
     {
         t.state = LoopState::Empty;

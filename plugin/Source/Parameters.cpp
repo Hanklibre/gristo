@@ -799,7 +799,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout(Edition edition
         layout.add(percentParam(loopTune, "Tune Amount", 0.0f));
         layout.add(percentParam(loopTuneSlow, "Tune Slowness", d.tune.slowness));
         choice(loopTuneFollow, "Tune To", follows, 0);
-        choice(loopReverbKind, "Loop Reverb Kind", { "Digital", "Vintage digital", "Clean tape", "Dirty tape" }, d.reverbQuality);
+        choice(loopReverbKind, "Loop Reverb Kind", { "Digital", "Vintage digital", "Clean tape", "Dirty tape" }, d.reverbKind);
         layout.add(percentParam(loopReverbSize, "Loop Reverb Size", d.reverbSize));
         layout.add(percentParam(loopReverbLevel, "Loop Reverb Level", d.reverbLevel));
         layout.add(percentParam(loopReverbYield, "Loop Reverb Yield", 0.0f));
@@ -1218,7 +1218,7 @@ sound::LooperParams readLooperParams(const juce::AudioProcessorValueTreeState& s
     l.tune.amount = load(s, loopTune);
     l.tune.slowness = load(s, loopTuneSlow);
     follow = static_cast<TuneFollow>(pick(loopTuneFollow, static_cast<int>(TuneFollow::Count)));
-    l.reverbQuality = pick(loopReverbKind, 4);
+    l.reverbKind = pick(loopReverbKind, sound::kLoopReverbKinds);
     l.reverbSize = load(s, loopReverbSize);
     l.reverbLevel = load(s, loopReverbLevel);
     l.reverbYield = load(s, loopReverbYield);

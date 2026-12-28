@@ -56,6 +56,16 @@ const char* loopSourceName(LoopSource source);
 
 enum class LoopState { Empty = 0, Armed, Recording, Playing, Overdubbing };
 
+// The reverbs of the loops' mixer: Beads' four, then Wayward's Haze in its four moods.
+constexpr int kBeadsKinds = 4, kLoopReverbKinds = 8;
+const char* loopReverbName(int kind);
+const char* loopReverbMediumName(int medium);    // what a Haze is stored on, 0..3
+const char* loopReverbCharacterName(int kind);   // what the Character knob is in this mood
+constexpr int kLoopTapes = 7; // 0: none
+const char* loopTapeName(int tape);
+constexpr int kLoopFilters = 4; // 0: none
+const char* loopFilterName(int filter);
+
 struct LoopTrackParams
 {
     float level = 0.8f, yield = 0.0f;
@@ -82,8 +92,23 @@ struct LooperParams
     int latencySamples = 0;  // how late the input arrives against what was heard
     float liveLevel = 0.0f, liveYield = 0.0f, liveReverb = 0.0f, liveEcho = 0.0f;
     float reverbSize = 0.6f, reverbLevel = 0.8f, reverbYield = 0.0f;
-    int reverbQuality = 0; // Beads' four: digital, sunny tape, cold tape, cassette
+    int reverbKind = 0;
+    // Haze only: its medium, the room itself (Size is how long it rings), smear (none: a
+    // cluster of echoes), character, tone, and freeze, which holds what is in it.
+    int reverbMedium = 0;
+    float reverbRoom = 0.5f, reverbSmear = 0.9f, reverbCharacter = 0.4f, reverbTone = 0.6f;
+    bool freeze = false;
     float echoBeats = 0.75f, echoFeedback = 0.4f, echoLevel = 0.8f, echoYield = 0.0f;
+    // 1: Wayward's echo, two bucket-brigade chips. Its clock can step: every second and
+    // third echo time what is in the chips moves by these semitones (0: no such step).
+    int echoKind = 0;
+    float echoTone = 0.6f, echoWobble = 0.15f;
+    int echoStep2 = 0, echoStep3 = 0;
+    // Over all loops with their reverb and echo, never over the live input.
+    int tape = 0;
+    float tapeAge = 0.35f, tapeDrive = 0.35f;
+    int filter = 0; // a low-pass gate, a low-pass, a band-pass
+    float filterCutoff = 0.4f, filterRing = 0.3f, filterTouch = 0.4f;
     float yieldDepthDb = 12.0f, yieldTime = 0.36f;
     TunerParams tune;
 };

@@ -517,3 +517,162 @@ TEST("looper: the live input is heard at its level, and lets go when it howls")
     CHECK(rig.looper.takeGuarded());
     CHECK(loudest(rig.out, rig.out.size() - 2400, rig.out.size()) == 0.0f);
 }
+
+// ---- the mixer's effects from Wayward (LoopReturns.h)
+
+namespace {
+double loudness(const std::vector<float>& v, std::int64_t from, std::int64_t to)
+{
+    double e = 0.0;
+    for (auto i = from; i < to; ++i)
+        e += static_cast<double>(v[static_cast<size_t>(i)]) * v[static_cast<size_t>(i)];
+    return 10.0 * std::log10(e / static_cast<double>(to - from) + 1.0e-12);
+}
+// How much of one pitch is in there.
+double pitchLevel(const std::vector<float>& v, std::int64_t from, std::int64_t to, double hz)
+{
+    double c = 0.0, s = 0.0;
+    for (auto i = from; i < to; ++i)
+    {
+        const double w = 0.5 - 0.5 * std::cos(6.283185307 * static_cast<double>(i - from) / static_cast<double>(to - from));
+        const double a = 6.283185307 * hz * static_cast<double>(i) / kRate;
+        c += w * v[static_cast<size_t>(i)] * std::cos(a);
+        s += w * v[static_cast<size_t>(i)] * std::sin(a);
+    }
+    return std::sqrt(c * c + s * s) / static_cast<double>(to - from);
+}
+float hits(std::int64_t i) // a decaying chord on every beat: something for a reverb to do
+{
+    const double t = static_cast<double>(i % 24000) / kRate;
+    return static_cast<float>(std::exp(-8.0 * t)) * (tone(i, 220.0) + tone(i, 330.0) + tone(i, 554.0));
+}
+} // namespace
+
+TEST("looper effects: every reverb and echo is there, and about as loud as the others")
+{
+    auto level = [](int reverb, int echo) {
+        Rig rig;
+        rig.part = hits;
+        (reverb >= 0 ? rig.params.liveReverb : rig.params.liveEcho) = 0.8f;
+        rig.params.reverbKind = std::max(reverb, 0);
+        rig.params.echoKind = std::max(echo, 0);
+        rig.bars(3.0);
+        return loudness(rig.out, 96000, 288000);
+    };
+    const double digital = level(0, -1), clean = level(-1, 0), chips = level(-1, 1);
+    for (int kind = 1; kind < kLoopReverbKinds; ++kind)
+    {
+        const double l = level(kind, -1);
+        CHECK_MSG(std::abs(l - digital) < 3.5, loopReverbName(kind) << " " << l << " " << digital);
+    }
+    CHECK_MSG(std::abs(chips - clean) < 3.0, chips << " " << clean);
+}
+
+TEST("looper effects: a frozen room holds what is in it and takes nothing new")
+{
+    Rig rig;
+    rig.part = hits;
+    rig.params.liveReverb = 0.8f;
+    rig.params.reverbKind = kBeadsKinds;
+    rig.bars(1.0);
+    rig.params.freeze = true;
+    rig.bars(1.0);
+    const double held = loudness(rig.out, 144000, 192000);
+    rig.params.liveReverb = 0.0f; // nobody plays into it any more: it stays, past the time a tail rests
+    rig.bars(12.0);
+    const double later = loudness(rig.out, rig.song - 48000, rig.song);
+    CHECK_MSG(std::abs(later - held) < 4.0, held << " " << later);
+    rig.params.freeze = false;
+    rig.bars(12.0);
+    CHECK(loudest(rig.out, rig.out.size() - 4800, rig.out.size()) == 0.0f);
+}
+
+TEST("looper effects: changing the reverb or the echo lets the old tail ring out, without a click")
+{
+    Rig rig;
+    rig.part = [](std::int64_t i) { return tone(i, 200.0); };
+    rig.params.liveReverb = rig.params.liveEcho = 0.5f;
+    float jump = 0.0f, still = 0.0f;
+    auto steepest = [&rig](size_t from) {
+        float most = 0.0f;
+        for (size_t i = from + 1; i < rig.out.size(); ++i)
+            most = std::max(most, std::abs(rig.out[i] - rig.out[i - 1]));
+        return most;
+    };
+    rig.bars(1.0);
+    still = steepest(48000);
+    for (int kind : { 4, 6, 1, 7, 0 })
+    {
+        const size_t from = rig.out.size();
+        rig.params.reverbKind = kind;
+        rig.params.echoKind = kind & 1;
+        rig.bars(1.0);
+        jump = std::max(jump, steepest(from));
+    }
+    CHECK_MSG(jump < 3.0f * still + 0.01f, jump << " " << still);
+}
+
+TEST("looper effects: the chips' clock steps in tune")
+{
+    Rig rig;
+    rig.part = [](std::int64_t i) { return i < 12000 ? tone(i, 400.0) : 0.0f; };
+    rig.params.liveEcho = 1.0f;
+    rig.params.echoKind = 1;
+    rig.params.echoBeats = 1.0f;
+    rig.params.echoFeedback = 0.0f;
+    rig.params.echoWobble = 0.0f;
+    rig.params.echoStep2 = 12;
+    rig.bars(0.75);
+    // The note comes out a beat later, when the clock has just moved an octave up.
+    CHECK_MSG(pitchLevel(rig.out, 24500, 29000, 800.0) > 5.0 * pitchLevel(rig.out, 24500, 29000, 400.0), pitchLevel(rig.out, 24500, 29000, 800.0) << " " << pitchLevel(rig.out, 24500, 29000, 400.0));
+}
+
+TEST("looper effects: the echo's feedback holds itself in, even wide open")
+{
+    Rig rig;
+    rig.part = [](std::int64_t i) { return i < 48000 ? 3.0f * hits(i) : 0.0f; };
+    rig.params.liveEcho = 1.0f;
+    rig.params.echoKind = 1;
+    rig.params.echoFeedback = 0.7f;
+    rig.bars(6.0);
+    CHECK(loudness(rig.out, rig.song - 48000, rig.song) < -45.0);
+    rig.params.echoFeedback = 0.95f;
+    rig.params.echoStep2 = 12;
+    rig.params.echoStep3 = -12;
+    rig.params.echoWobble = 1.0f;
+    rig.part = [](std::int64_t i) { return 2.0f * hits(i); };
+    rig.bars(6.0);
+    CHECK_MSG(loudest(rig.out, 0, rig.out.size()) < 3.0f, loudest(rig.out, 0, rig.out.size()));
+}
+
+TEST("looper effects: the tape and the filter take the loops, never the voice")
+{
+    auto run = [](bool loop, int tape, int filter) {
+        Rig rig;
+        rig.part = hits;
+        rig.params.bars = 1;
+        rig.params.tape = tape;
+        rig.params.tapeAge = 0.8f;
+        rig.params.filter = filter;
+        rig.params.filterCutoff = 0.1f;
+        rig.params.filterTouch = 0.0f;
+        if (loop)
+            rig.looper.press(0);
+        else
+            rig.params.liveLevel = 0.8f;
+        rig.bars(3.0);
+        return rig.out;
+    };
+    const auto voice = run(false, 0, 0);
+    CHECK(run(false, 4, 2) == voice);
+    const auto loop = run(true, 0, 0);
+    const double plain = pitchLevel(loop, 192000, 288000, 554.0);
+    CHECK(pitchLevel(run(true, 0, 2), 192000, 288000, 554.0) < 0.3 * plain); // closed: the top is gone
+    for (int tape = 1; tape < kLoopTapes; ++tape)
+    {
+        const auto out = run(true, tape, 0);
+        const double l = loudness(out, 192000, 288000), clean = loudness(loop, 192000, 288000);
+        CHECK_MSG(l > clean - 12.0 && l < clean + 6.0, loopTapeName(tape) << " " << l << " " << clean);
+        CHECK(out != loop);
+    }
+}
